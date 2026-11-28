@@ -27,6 +27,12 @@ class Auditoria extends Model
     /**
      * Get the attributes that should be cast.
      *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008 / CC-87
+     *
      * @return array<string, string>
      */
     protected function casts(): array

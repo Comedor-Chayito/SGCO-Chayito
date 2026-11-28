@@ -7,6 +7,17 @@ use App\Services\AuditoriaService;
 
 class UserObserver
 {
+    /**
+     * Inyecta el servicio de bitácora para auditar altas y cambios de usuarios.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008 / CC-87
+     *
+     * @param  AuditoriaService  $auditoriaService  Servicio que escribe en la bitácora de auditoría.
+     */
     public function __construct(private readonly AuditoriaService $auditoriaService) {}
 
     /**

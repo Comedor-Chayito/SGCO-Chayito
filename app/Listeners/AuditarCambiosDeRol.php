@@ -11,6 +11,17 @@ use Spatie\Permission\Models\Role;
 
 class AuditarCambiosDeRol
 {
+    /**
+     * Inyecta el servicio de bitácora para registrar los cambios de rol.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008 / CC-87
+     *
+     * @param  AuditoriaService  $auditoriaService  Servicio que escribe en la bitácora de auditoría.
+     */
     public function __construct(private readonly AuditoriaService $auditoriaService) {}
 
     /**

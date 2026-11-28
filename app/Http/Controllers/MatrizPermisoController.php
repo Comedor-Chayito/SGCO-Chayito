@@ -18,10 +18,27 @@ use Spatie\Permission\Models\Role;
  */
 class MatrizPermisoController extends Controller
 {
+    /**
+     * Inyecta el servicio de la matriz de permisos por rol.
+     *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-11-16
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008
+     *
+     * @param  MatrizPermisoService  $matrizPermisoService  Servicio de consulta y edición de permisos.
+     */
     public function __construct(private readonly MatrizPermisoService $matrizPermisoService) {}
 
     /**
      * Retorna la matriz bidimensional de roles × permisos junto con módulos y metadatos.
+     *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-11-16
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008
      *
      * @return JsonResponse
      */

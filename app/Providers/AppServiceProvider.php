@@ -14,6 +14,12 @@ class AppServiceProvider extends ServiceProvider
 {
     /**
      * Register any application services.
+     *
+     * @autor  alexis
+     *
+     * @fecha  2026-09-17
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008 / CC-87
      */
     public function register(): void
     {
@@ -26,6 +32,12 @@ class AppServiceProvider extends ServiceProvider
      * Registra el observer y los listeners de auditoría (RF-ADM-008 / CC-87)
      * que dejan constancia de creación, modificación y cambios de rol de
      * usuarios sin que cada módulo tenga que invocarlos a mano.
+     *
+     * @autor  alexis
+     *
+     * @fecha  2026-09-17
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008 / CC-87
      */
     public function boot(): void
     {

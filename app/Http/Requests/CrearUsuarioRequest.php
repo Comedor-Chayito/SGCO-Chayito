@@ -18,6 +18,12 @@ class CrearUsuarioRequest extends FormRequest
     /**
      * Determina si el usuario autenticado tiene autorización para crear usuarios.
      *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008
+     *
      * @return bool
      */
     public function authorize(): bool
@@ -27,6 +33,12 @@ class CrearUsuarioRequest extends FormRequest
 
     /**
      * Reglas de validación para la creación de usuario.
+     *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008
      *
      * @return array<string, mixed>
      */
@@ -43,6 +55,12 @@ class CrearUsuarioRequest extends FormRequest
 
     /**
      * Mensajes de error en español para validaciones de creación.
+     *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008
      *
      * @return array<string, string>
      */

@@ -20,6 +20,12 @@ class ActualizarIngredienteRequest extends FormRequest
 {
     /**
      * Determina si el usuario está autorizado a realizar esta solicitud.
+     *
+     * @autor  alexis
+     *
+     * @fecha  2026-10-13
+     *
+     * @módulo Inventario – RF-INV-003 / CC-46
      */
     public function authorize(): bool
     {
@@ -28,6 +34,12 @@ class ActualizarIngredienteRequest extends FormRequest
 
     /**
      * Reglas de validación para actualizar la porción base de un ingrediente.
+     *
+     * @autor  alexis
+     *
+     * @fecha  2026-10-13
+     *
+     * @módulo Inventario – RF-INV-003 / CC-46
      *
      * @return array<string, mixed>
      */
@@ -53,6 +65,12 @@ class ActualizarIngredienteRequest extends FormRequest
 
     /**
      * Mensajes de validación en español.
+     *
+     * @autor  alexis
+     *
+     * @fecha  2026-10-13
+     *
+     * @módulo Inventario – RF-INV-003 / CC-46
      *
      * @return array<string, string>
      */
