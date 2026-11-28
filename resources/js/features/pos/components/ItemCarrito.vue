@@ -19,6 +19,15 @@ const props = defineProps({
 
 const emit = defineEmits(['incrementar', 'decrementar', 'observaciones']);
 
+/**
+ * Calcula el subtotal del ítem (precio por cantidad) con formato de moneda.
+ *
+ * @autor  alexis
+ * @fecha  2026-09-18
+ * @módulo POS – RF-POS-001
+ *
+ * @returns {string} Subtotal con signo de dólar y 2 decimales.
+ */
 const subtotalItem = () =>
   `$${(props.item.precio_unitario * props.item.cantidad).toFixed(2)}`;
 </script>

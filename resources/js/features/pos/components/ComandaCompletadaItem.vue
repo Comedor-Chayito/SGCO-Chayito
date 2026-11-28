@@ -38,6 +38,15 @@ const emit = defineEmits(['reactivar']);
 
 const expandido = ref(false);
 
+/**
+ * Muestra u oculta el detalle de la comanda completada.
+ *
+ * @autor  kristiankovic
+ * @fecha  2026-09-20
+ * @módulo POS – US-POS-02 / RF-POS-001
+ *
+ * @returns {void}
+ */
 function toggleExpandir() {
   expandido.value = !expandido.value;
 }

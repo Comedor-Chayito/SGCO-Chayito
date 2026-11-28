@@ -237,6 +237,10 @@ async function confirmarCobro() {
 /**
  * Formatea un número como moneda en dólares.
  *
+ * @autor  kristiankovic
+ * @fecha  2026-10-07
+ * @módulo POS – US-POS-03 / RF-POS-002
+ *
  * @param {number} valor Valor a formatear.
  * @returns {string} Cadena formateada (ej. "$12.50").
  */

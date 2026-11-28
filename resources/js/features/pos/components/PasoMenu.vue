@@ -49,6 +49,15 @@ const platillosBandeja = computed(() => {
   return props.platillos.filter(p => !platillosALaCarta.value.includes(p));
 });
 
+/**
+ * Regresa al paso de configuración de la orden (canal y mesa).
+ *
+ * @autor  alexis
+ * @fecha  2026-09-18
+ * @módulo POS – RF-POS-001
+ *
+ * @returns {void}
+ */
 function volver() {
   carrito.pasoActual = 1;
 }

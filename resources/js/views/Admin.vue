@@ -135,6 +135,15 @@ onMounted(async () => {
   await recargarDatos();
 });
 
+/**
+ * Recarga la lista de usuarios y los roles disponibles desde la API.
+ *
+ * @autor  CesarZV23005
+ * @fecha  2026-09-20
+ * @módulo Admin – US-ADM-01 / RF-ADM-008
+ *
+ * @returns {Promise<void>}
+ */
 async function recargarDatos() {
   cargando.value = true;
   try {
@@ -183,7 +192,16 @@ const totalUsuarios = computed(() => usuarios.value.length);
 const totalActivos = computed(() => usuarios.value.filter((u) => u.activo).length);
 const totalInactivos = computed(() => usuarios.value.filter((u) => !u.activo).length);
 
-// Clases visuales para badges por rol
+/**
+ * Devuelve las clases de color de la etiqueta de un rol.
+ *
+ * @autor  CesarZV23005
+ * @fecha  2026-09-20
+ * @módulo Admin – US-ADM-01 / RF-ADM-008
+ *
+ * @param   {string} rol Nombre del rol.
+ * @returns {string} Clases de Tailwind para la etiqueta.
+ */
 function obtenerColorRol(rol) {
   switch (rol) {
     case 'administrador':
@@ -202,7 +220,15 @@ function obtenerColorRol(rol) {
   }
 }
 
-// Abrir modal de creación
+/**
+ * Limpia el formulario de alta y abre el modal para crear un usuario.
+ *
+ * @autor  CesarZV23005
+ * @fecha  2026-09-20
+ * @módulo Admin – US-ADM-01 / RF-ADM-008
+ *
+ * @returns {void}
+ */
 function abrirModalCrear() {
   formCrear.name = '';
   formCrear.email = '';
@@ -212,7 +238,16 @@ function abrirModalCrear() {
   modalCrearAbierto.value = true;
 }
 
-// Abrir modal de edición
+/**
+ * Carga los datos del usuario en el formulario y abre el modal de edición.
+ *
+ * @autor  CesarZV23005
+ * @fecha  2026-09-20
+ * @módulo Admin – US-ADM-01 / RF-ADM-008
+ *
+ * @param   {Object} usuario Usuario seleccionado en la tabla.
+ * @returns {void}
+ */
 function abrirModalEditar(usuario) {
   formEditar.id = usuario.id;
   formEditar.name = usuario.name;
@@ -223,7 +258,15 @@ function abrirModalEditar(usuario) {
   modalEditarAbierto.value = true;
 }
 
-// Guardar nuevo usuario
+/**
+ * Envía el alta del usuario nuevo y recarga la lista.
+ *
+ * @autor  CesarZV23005
+ * @fecha  2026-09-20
+ * @módulo Admin – US-ADM-01 / RF-ADM-008
+ *
+ * @returns {Promise<void>}
+ */
 async function guardarUsuarioNuevo() {
   guardando.value = true;
   try {
@@ -249,7 +292,15 @@ async function guardarUsuarioNuevo() {
   }
 }
 
-// Actualizar usuario existente
+/**
+ * Envía los cambios del usuario editado y recarga la lista.
+ *
+ * @autor  CesarZV23005
+ * @fecha  2026-09-20
+ * @módulo Admin – US-ADM-01 / RF-ADM-008
+ *
+ * @returns {Promise<void>}
+ */
 async function guardarUsuarioModificado() {
   guardando.value = true;
   try {
@@ -277,7 +328,16 @@ async function guardarUsuarioModificado() {
   }
 }
 
-// Alternar estado activo / desactivado
+/**
+ * Activa o desactiva la cuenta de un usuario y recarga la lista.
+ *
+ * @autor  CesarZV23005
+ * @fecha  2026-09-20
+ * @módulo Admin – US-ADM-01 / RF-ADM-008
+ *
+ * @param   {Object} usuario Usuario seleccionado en la tabla.
+ * @returns {Promise<void>}
+ */
 async function toggleEstado(usuario) {
   try {
     const res = await toggleActivoUsuario(usuario.id);
@@ -301,11 +361,30 @@ const modalEliminarAbierto = ref(false);
 const usuarioAEliminar = ref(null);
 const eliminando = ref(false);
 
+/**
+ * Guarda el usuario a eliminar y abre el modal de confirmación.
+ *
+ * @autor  CesarZV23005
+ * @fecha  2026-09-20
+ * @módulo Admin – US-ADM-01 / RF-ADM-008
+ *
+ * @param   {Object} usuario Usuario seleccionado en la tabla.
+ * @returns {void}
+ */
 function abrirModalEliminar(usuario) {
   usuarioAEliminar.value = usuario;
   modalEliminarAbierto.value = true;
 }
 
+/**
+ * Elimina el usuario confirmado y recarga la lista.
+ *
+ * @autor  CesarZV23005
+ * @fecha  2026-09-20
+ * @módulo Admin – US-ADM-01 / RF-ADM-008
+ *
+ * @returns {Promise<void>}
+ */
 async function ejecutarEliminarUsuario() {
   if (!usuarioAEliminar.value) return;
   eliminando.value = true;

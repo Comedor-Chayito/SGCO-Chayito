@@ -70,6 +70,16 @@ const categorias = computed(() => [
   },
 ].filter(categoria => categoria.platillos.length > 0));
 
+/**
+ * Devuelve cuántas porciones de un platillo lleva la bandeja que se está armando.
+ *
+ * @autor  alexis
+ * @fecha  2026-09-18
+ * @módulo POS – RF-POS-001
+ *
+ * @param   {number} platilloId Identificador del platillo.
+ * @returns {number} Cantidad seleccionada; 0 si no está en la bandeja.
+ */
 function cantidadEnPlato(platilloId) {
   const sel = carrito.platoEnConstruccion.find(s => s.platillo.id === platilloId);
   return sel ? sel.cantidad : 0;

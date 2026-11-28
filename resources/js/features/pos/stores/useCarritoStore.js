@@ -44,6 +44,16 @@ export const useCarritoStore = defineStore('carrito', () => {
     platoEnConstruccion.value.reduce((acc, sel) => acc + (sel.platillo.precio_unitario * sel.cantidad), 0)
   );
 
+  /**
+   * Agrega un platillo a la carta al ticket o suma una unidad si ya estaba.
+   *
+   * @autor  alexis
+   * @fecha  2026-09-18
+   * @módulo POS – RF-POS-001
+   *
+   * @param   {Object} platillo Platillo del menú con id, nombre y precio_unitario.
+   * @returns {void}
+   */
   function agregarItem(platillo) {
     const existente = items.value.find((i) => i.tipo === 'individual' && i.platillo_id === platillo.id);
 
@@ -62,6 +72,16 @@ export const useCarritoStore = defineStore('carrito', () => {
     }
   }
 
+  /**
+   * Agrega al ticket una bandeja armada con su precio total.
+   *
+   * @autor  alexis
+   * @fecha  2026-09-18
+   * @módulo POS – RF-POS-001
+   *
+   * @param   {Array} selecciones Lista de { platillo, cantidad } que forman la bandeja.
+   * @returns {void}
+   */
   function agregarPlato(selecciones) {
     const precio = selecciones.reduce((acc, sel) => acc + (sel.platillo.precio_unitario * sel.cantidad), 0);
     items.value.push({
@@ -75,11 +95,31 @@ export const useCarritoStore = defineStore('carrito', () => {
     });
   }
 
+  /**
+   * Suma una unidad a un ítem del ticket.
+   *
+   * @autor  alexis
+   * @fecha  2026-09-18
+   * @módulo POS – RF-POS-001
+   *
+   * @param   {string} itemId Identificador del ítem en el ticket.
+   * @returns {void}
+   */
   function incrementar(itemId) {
     const item = items.value.find((i) => i.id === itemId);
     if (item) item.cantidad += 1;
   }
 
+  /**
+   * Resta una unidad a un ítem del ticket y lo quita si llega a cero.
+   *
+   * @autor  alexis
+   * @fecha  2026-09-18
+   * @módulo POS – RF-POS-001
+   *
+   * @param   {string} itemId Identificador del ítem en el ticket.
+   * @returns {void}
+   */
   function decrementar(itemId) {
     const indice = items.value.findIndex((i) => i.id === itemId);
     if (indice === -1) return;
@@ -91,11 +131,32 @@ export const useCarritoStore = defineStore('carrito', () => {
     }
   }
 
+  /**
+   * Actualiza las observaciones de un ítem del ticket.
+   *
+   * @autor  alexis
+   * @fecha  2026-09-18
+   * @módulo POS – RF-POS-001
+   *
+   * @param   {string} itemId Identificador del ítem en el ticket.
+   * @param   {string} nuevasObservaciones Texto de las observaciones.
+   * @returns {void}
+   */
   function actualizarObservaciones(itemId, nuevasObservaciones) {
     const item = items.value.find((i) => i.id === itemId);
     if (item) item.observaciones = nuevasObservaciones;
   }
 
+  /**
+   * Agrega un platillo a la bandeja en construcción o suma una porción si ya estaba.
+   *
+   * @autor  alexis
+   * @fecha  2026-09-18
+   * @módulo POS – RF-POS-001
+   *
+   * @param   {Object} platillo Platillo del menú elegido para la bandeja.
+   * @returns {void}
+   */
   function toggleSeleccionPlato(platillo) {
     const index = platoEnConstruccion.value.findIndex(s => s.platillo.id === platillo.id);
     if (index !== -1) {
@@ -105,14 +166,42 @@ export const useCarritoStore = defineStore('carrito', () => {
     }
   }
 
+  /**
+   * Quita un platillo de la bandeja en construcción.
+   *
+   * @autor  alexis
+   * @fecha  2026-09-18
+   * @módulo POS – RF-POS-001
+   *
+   * @param   {number} index Posición del platillo dentro de la bandeja.
+   * @returns {void}
+   */
   function quitarSeleccionPlato(index) {
     platoEnConstruccion.value.splice(index, 1);
   }
 
+  /**
+   * Vacía la bandeja en construcción.
+   *
+   * @autor  alexis
+   * @fecha  2026-09-18
+   * @módulo POS – RF-POS-001
+   *
+   * @returns {void}
+   */
   function vaciarPlato() {
     platoEnConstruccion.value = [];
   }
 
+  /**
+   * Reinicia el carrito para empezar una orden nueva desde el paso 1.
+   *
+   * @autor  alexis
+   * @fecha  2026-09-18
+   * @módulo POS – RF-POS-001
+   *
+   * @returns {void}
+   */
   function limpiar() {
     items.value        = [];
     canal.value        = 'mesa';
@@ -139,7 +228,16 @@ export const useCarritoStore = defineStore('carrito', () => {
     const vigentes = new Map(menu.map((p) => [p.id, p]));
     const cambios = [];
 
-    // Devuelve el platillo vigente (o null si ya no está) registrando el cambio de precio.
+    /**
+     * Devuelve el platillo vigente (o null si ya no está) y registra el cambio de precio.
+     *
+     * @autor  alexis
+     * @fecha  2026-11-17
+     * @módulo POS – RF-POS-001
+     *
+     * @param   {Object} platillo Platillo del carrito con id, nombre y precio_unitario.
+     * @returns {Object|null} Platillo vigente del menú; null si se retiró.
+     */
     const sincronizar = (platillo) => {
       const vigente = vigentes.get(platillo.id);
 
@@ -191,6 +289,15 @@ export const useCarritoStore = defineStore('carrito', () => {
     return cambios;
   }
 
+  /**
+   * Arma el payload del ticket y registra la comanda en el servidor.
+   *
+   * @autor  alexis
+   * @fecha  2026-09-18
+   * @módulo POS – RF-POS-001
+   *
+   * @returns {Promise<Object|null>} Comanda creada; null si el servidor la rechazó.
+   */
   async function enviarComanda() {
     cargando.value = true;
     error.value    = null;

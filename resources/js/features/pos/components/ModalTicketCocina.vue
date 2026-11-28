@@ -33,6 +33,10 @@ const copiado = ref(false);
 
 /**
  * Carga los datos del ticket desde el backend con el ancho seleccionado.
+ *
+ * @autor  CesarZV23005
+ * @fecha  2026-09-20
+ * @módulo POS – US-POS-02 / RF-POS-001 / Sec. 3.1.2
  */
 async function cargarTicket() {
   if (!props.comandaId) return;
@@ -58,6 +62,10 @@ watch(
 
 /**
  * Copia el texto plano del ticket al portapapeles.
+ *
+ * @autor  CesarZV23005
+ * @fecha  2026-09-20
+ * @módulo POS – US-POS-02 / RF-POS-001 / Sec. 3.1.2
  */
 async function copiarTextoPlano() {
   if (!ticketData.value?.texto_plano) return;
@@ -75,6 +83,10 @@ async function copiarTextoPlano() {
 
 /**
  * Dispara la impresión térmica nativa mediante ventana emergente aislada sin márgenes de navegador.
+ *
+ * @autor  CesarZV23005
+ * @fecha  2026-09-20
+ * @módulo POS – US-POS-02 / RF-POS-001 / Sec. 3.1.2
  */
 function imprimirNativo() {
   if (!ticketData.value?.texto_plano) return;

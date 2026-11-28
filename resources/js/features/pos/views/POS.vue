@@ -72,6 +72,15 @@ async function sincronizarMenu() {
   return cambios.length > 0;
 }
 
+/**
+ * Vuelve a sincronizar el menú cuando la pestaña del POS se hace visible otra vez.
+ *
+ * @autor  alexis
+ * @fecha  2026-11-17
+ * @módulo POS – US-POS-01 / RF-POS-001
+ *
+ * @returns {void}
+ */
 function alVolverAVerLaPantalla() {
   if (document.visibilityState === 'visible') sincronizarMenu();
 }
@@ -165,6 +174,15 @@ async function confirmarComanda() {
   }
 }
 
+/**
+ * Pasa la bandeja en construcción al ticket y la vacía.
+ *
+ * @autor  alexis
+ * @fecha  2026-09-18
+ * @módulo POS – US-POS-01 / RF-POS-001
+ *
+ * @returns {void}
+ */
 function agregarPlatoAlTicket() {
   if (carrito.platoEnConstruccion.length === 0) return;
   carrito.agregarPlato(carrito.platoEnConstruccion);

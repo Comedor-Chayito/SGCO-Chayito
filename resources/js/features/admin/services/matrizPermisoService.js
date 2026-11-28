@@ -11,6 +11,10 @@ import api from '@/services/api.js';
 /**
  * Obtiene la matriz completa rol × permiso con módulos, metadatos y listados estructurados.
  *
+ * @autor  CesarZV23005
+ * @fecha  2026-11-16
+ * @módulo Admin – RF-ADM-008
+ *
  * @returns {Promise<{
  *   roles: Array<{ id: number, name: string, permisos: string[], total_permisos: number }>,
  *   permisos: Array<{ id: number, name: string, modulo: string, accion: string, descripcion: string }>,
@@ -27,6 +31,10 @@ export async function obtenerMatrizPermisos() {
 
 /**
  * Actualiza los permisos asignados a un rol oficial y registra la auditoría (US-ADM-04 / CC-122).
+ *
+ * @autor  CesarZV23005
+ * @fecha  2026-11-18
+ * @módulo Admin – RF-ADM-008
  *
  * @param   {string|number} rol Nombre o identificador numérico del rol.
  * @param   {string[]} permisos Lista de nombres de permisos a asignar.

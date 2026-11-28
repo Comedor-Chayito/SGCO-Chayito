@@ -16,6 +16,15 @@ import ItemCarrito from '@/features/pos/components/ItemCarrito.vue';
 const emit = defineEmits(['confirmar']);
 const carrito = useCarritoStore();
 
+/**
+ * Avisa a la vista padre que el operador quiere registrar la orden.
+ *
+ * @autor  alexis
+ * @fecha  2026-09-18
+ * @módulo POS – RF-POS-001
+ *
+ * @returns {void}
+ */
 function onConfirmar() {
   emit('confirmar');
 }
