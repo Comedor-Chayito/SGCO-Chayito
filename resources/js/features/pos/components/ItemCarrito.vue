@@ -60,7 +60,7 @@ const subtotalItem = () =>
         <Button
           variant="ghost"
           size="icon"
-          class="h-9 w-9 rounded-md text-red-600 hover:text-red-700 hover:bg-red-100 active:scale-95 transition-transform"
+          class="size-11 rounded-md text-red-600 hover:text-red-700 hover:bg-red-100 active:scale-95 transition-transform"
           :aria-label="`Quitar ${item.nombre}`"
           @click="emit('decrementar', item.id)"
         >
@@ -72,7 +72,7 @@ const subtotalItem = () =>
         <Button
           variant="ghost"
           size="icon"
-          class="h-9 w-9 rounded-md text-emerald-600 hover:text-emerald-700 hover:bg-emerald-100 active:scale-95 transition-transform"
+          class="size-11 rounded-md text-emerald-600 hover:text-emerald-700 hover:bg-emerald-100 active:scale-95 transition-transform"
           :aria-label="`Agregar otro ${item.nombre}`"
           @click="emit('incrementar', item.id)"
         >

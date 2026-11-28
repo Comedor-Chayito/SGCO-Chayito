@@ -74,11 +74,11 @@ function volver() {
     <main class="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#FAF7F4]">
       <Tabs defaultValue="armar" class="flex h-full min-h-0 flex-1 flex-col">
         <div class="shrink-0 border-b border-[#E5E0DB] bg-white px-3 py-2 sm:px-4">
-          <TabsList class="grid h-11 w-full grid-cols-2 rounded-xl bg-zinc-100 p-1">
-            <TabsTrigger value="armar" class="rounded-lg text-sm font-bold transition-all data-active:bg-white data-active:text-[#C24E12] data-active:shadow-sm sm:text-base">
+          <TabsList class="grid w-full grid-cols-2 rounded-xl bg-zinc-100 p-1 group-data-horizontal/tabs:h-auto">
+            <TabsTrigger value="armar" class="min-h-11 rounded-lg text-sm font-bold transition-all data-active:bg-white data-active:text-[#C24E12] data-active:shadow-sm sm:text-base">
               <UtensilsCrossed class="size-4 opacity-70" /> Armar bandeja
             </TabsTrigger>
-            <TabsTrigger value="alacarta" class="rounded-lg text-sm font-bold transition-all data-active:bg-white data-active:text-[#C24E12] data-active:shadow-sm sm:text-base">
+            <TabsTrigger value="alacarta" class="min-h-11 rounded-lg text-sm font-bold transition-all data-active:bg-white data-active:text-[#C24E12] data-active:shadow-sm sm:text-base">
               <CupSoda class="size-4 opacity-70" /> A la carta
             </TabsTrigger>
           </TabsList>

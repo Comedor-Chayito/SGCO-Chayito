@@ -116,7 +116,7 @@ async function cerrarSesion() {
     <header class="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-[#E5E0DB] bg-white/95 px-4 backdrop-blur lg:hidden print:hidden">
       <Sheet v-model:open="menuMovilAbierto">
         <SheetTrigger as-child>
-          <Button variant="ghost" size="icon" class="lg:hidden" aria-label="Abrir navegación">
+          <Button variant="ghost" size="icon" class="size-11 lg:hidden" aria-label="Abrir navegación">
             <Menu :size="21" />
           </Button>
         </SheetTrigger>
@@ -143,13 +143,15 @@ async function cerrarSesion() {
             </section>
           </nav>
           <div class="shrink-0 border-t border-[#E5E0DB] p-3">
-            <Button variant="ghost" class="mt-2 w-full justify-start text-rose-700" @click="cerrarSesion">
+            <Button variant="ghost" class="mt-2 min-h-11 w-full justify-start text-rose-700" @click="cerrarSesion">
               <LogOut :size="17" /> Cerrar sesión
             </Button>
           </div>
         </SheetContent>
       </Sheet>
-      <RouterLink :to="rutaInicio" class="text-sm font-black lg:hidden">SGCO-Chayito</RouterLink>
+      <RouterLink :to="rutaInicio" class="inline-flex min-h-11 items-center text-sm font-black lg:hidden">
+        SGCO-Chayito
+      </RouterLink>
       <span class="w-10" aria-hidden="true" />
     </header>
 

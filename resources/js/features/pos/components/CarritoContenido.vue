@@ -28,7 +28,7 @@ function onConfirmar() {
     <div class="px-6 py-4 bg-white border-b border-zinc-200 flex justify-between items-center shadow-sm shrink-0">
       <h2 class="text-xl font-black text-zinc-900 leading-tight">Ticket Actual</h2>
       <button 
-        class="text-sm font-bold text-red-500 hover:text-red-700 hover:bg-red-50 px-3 py-1.5 rounded-lg transition-colors"
+        class="min-h-11 px-4 text-sm font-bold text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors"
         @click="carrito.limpiar()"
         title="Vaciar ticket"
       >
