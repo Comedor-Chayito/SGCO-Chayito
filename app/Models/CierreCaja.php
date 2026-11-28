@@ -31,6 +31,12 @@ class CierreCaja extends Model
     /**
      * Tipos de datos para el casting automático de atributos.
      *
+     * @autor  alexis
+     *
+     * @fecha  2026-09-22
+     *
+     * @módulo POS – RF-POS-002 / CC-41
+     *
      * @return array<string, string>
      */
     protected function casts(): array

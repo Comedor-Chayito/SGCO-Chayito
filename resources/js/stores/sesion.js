@@ -32,6 +32,10 @@ export const useSesionStore = defineStore('sesion', () => {
   /**
    * Inicia sesión con las credenciales del usuario y persiste token y datos del usuario.
    *
+   * @autor  alexis
+   * @fecha  2026-09-18
+   * @módulo Admin – RF-ADM-008
+   *
    * @param   {string} correo     Correo electrónico del usuario.
    * @param   {string} contrasena Contraseña en texto plano.
    * @returns {Promise<boolean>} true si el inicio de sesión fue exitoso.
@@ -52,6 +56,10 @@ export const useSesionStore = defineStore('sesion', () => {
 
   /**
    * Refresca los datos del usuario activo desde el servidor si hay token.
+   *
+   * @autor  alexis
+   * @fecha  2026-09-18
+   * @módulo Admin – RF-ADM-008
    *
    * @returns {Promise<object|null>}
    */
@@ -75,6 +83,10 @@ export const useSesionStore = defineStore('sesion', () => {
 
   /**
    * Cierra la sesión del usuario actual y limpia el estado local y tokens.
+   *
+   * @autor  alexis
+   * @fecha  2026-09-18
+   * @módulo Admin – RF-ADM-008
    *
    * @returns {Promise<void>}
    */

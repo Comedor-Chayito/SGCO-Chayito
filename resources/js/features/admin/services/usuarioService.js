@@ -11,6 +11,10 @@ import api from '@/services/api.js';
 /**
  * Obtiene la lista de usuarios con filtros opcionales de búsqueda, rol y estado activo.
  *
+ * @autor  CesarZV23005
+ * @fecha  2026-09-20
+ * @módulo Admin – RF-ADM-008
+ *
  * @param   {object} [filtros={}] Filtros: busqueda, rol, activo.
  * @returns {Promise<Array>} Lista de usuarios.
  */
@@ -21,6 +25,10 @@ export async function obtenerUsuarios(filtros = {}) {
 
 /**
  * Registra un nuevo usuario en el sistema.
+ *
+ * @autor  CesarZV23005
+ * @fecha  2026-09-20
+ * @módulo Admin – RF-ADM-008
  *
  * @param   {object} datos { name, email, password, rol, activo }
  * @returns {Promise<object>} Usuario creado.
@@ -33,6 +41,10 @@ export async function crearUsuario(datos) {
 /**
  * Obtiene los detalles de un usuario por su ID.
  *
+ * @autor  CesarZV23005
+ * @fecha  2026-09-20
+ * @módulo Admin – RF-ADM-008
+ *
  * @param   {number|string} id ID del usuario.
  * @returns {Promise<object>} Detalle del usuario.
  */
@@ -43,6 +55,10 @@ export async function obtenerUsuario(id) {
 
 /**
  * Actualiza los datos o el rol de un usuario existente.
+ *
+ * @autor  CesarZV23005
+ * @fecha  2026-09-20
+ * @módulo Admin – RF-ADM-008
  *
  * @param   {number|string} id ID del usuario.
  * @param   {object} datos Datos a actualizar.
@@ -56,6 +72,10 @@ export async function actualizarUsuario(id, datos) {
 /**
  * Desactiva la cuenta de un usuario y revoca sus tokens activos.
  *
+ * @autor  CesarZV23005
+ * @fecha  2026-09-20
+ * @módulo Admin – RF-ADM-008
+ *
  * @param   {number|string} id ID del usuario.
  * @returns {Promise<object>} Usuario desactivado.
  */
@@ -66,6 +86,10 @@ export async function desactivarUsuario(id) {
 
 /**
  * Alterna el estado activo de un usuario (activar / desactivar).
+ *
+ * @autor  CesarZV23005
+ * @fecha  2026-09-20
+ * @módulo Admin – RF-ADM-008
  *
  * @param   {number|string} id ID del usuario.
  * @returns {Promise<object>} Usuario con estado actualizado.
@@ -78,6 +102,10 @@ export async function toggleActivoUsuario(id) {
 /**
  * Obtiene el catálogo oficial de roles disponibles en el sistema.
  *
+ * @autor  CesarZV23005
+ * @fecha  2026-09-20
+ * @módulo Admin – RF-ADM-008
+ *
  * @returns {Promise<Array<string>>} Lista de nombres de roles.
  */
 export async function obtenerRoles() {
@@ -88,6 +116,10 @@ export async function obtenerRoles() {
 /**
  * Obtiene la matriz completa rol × permiso estructurada (US-ADM-04 / CC-121).
  *
+ * @autor  CesarZV23005
+ * @fecha  2026-11-16
+ * @módulo Admin – RF-ADM-008
+ *
  * @returns {Promise<object>} Matriz de roles y permisos.
  */
 export async function obtenerMatrizPermisos() {
@@ -97,6 +129,10 @@ export async function obtenerMatrizPermisos() {
 
 /**
  * Elimina permanentemente una cuenta de usuario si no posee restricciones de integridad.
+ *
+ * @autor  CesarZV23005
+ * @fecha  2026-09-20
+ * @módulo Admin – RF-ADM-008
  *
  * @param   {number|string} id ID del usuario.
  * @returns {Promise<object>} Respuesta del servidor.

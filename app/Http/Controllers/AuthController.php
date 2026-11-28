@@ -9,6 +9,17 @@ use Illuminate\Http\Request;
 
 class AuthController extends Controller
 {
+    /**
+     * Inyecta el servicio de autenticación que usa el controlador.
+     *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-09-19
+     *
+     * @módulo Administración y Seguridad – CC-91 / US-ADM-02
+     *
+     * @param  AuthService  $authService  Servicio de inicio y cierre de sesión.
+     */
     public function __construct(private readonly AuthService $authService) {}
 
     /**

@@ -27,6 +27,12 @@ class TicketImpresionService
     /**
      * Genera el payload estructurado del ticket de cocina para impresión térmica.
      *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo POS – US-POS-02 / RF-POS-001
+     *
      * @param  Comanda  $comanda  Instancia de la comanda con detalles, platillos y relaciones cargadas.
      * @param  int  $anchoMm  Ancho en milímetros del papel térmico (58 u 80).
      * @return array{
@@ -126,6 +132,12 @@ class TicketImpresionService
     /**
      * Genera la secuencia binaria con comandos ESC/POS estándar para impresoras térmicas.
      *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo POS – US-POS-02 / RF-POS-001
+     *
      * @param  Comanda  $comanda
      * @param  array<string>  $lineasTexto
      * @return string
@@ -160,6 +172,12 @@ class TicketImpresionService
 
     /**
      * Centra un texto en la línea según el ancho total de columnas.
+     *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo POS – US-POS-02 / RF-POS-001
      */
     public function centrar(string $texto, int $ancho): string
     {
@@ -175,6 +193,12 @@ class TicketImpresionService
 
     /**
      * Justifica texto con una sección a la izquierda y otra a la derecha en una sola línea.
+     *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo POS – US-POS-02 / RF-POS-001
      */
     public function justificar(string $izquierda, string $derecha, int $ancho): string
     {
@@ -194,6 +218,12 @@ class TicketImpresionService
 
     /**
      * Genera una línea divisoria continua con un caracter repetido.
+     *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo POS – US-POS-02 / RF-POS-001
      */
     public function separador(string $caracter = '-', int $ancho = 32): string
     {
@@ -202,6 +232,12 @@ class TicketImpresionService
 
     /**
      * Ajusta o recorta un texto a un máximo de columnas.
+     *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo POS – US-POS-02 / RF-POS-001
      */
     public function ajustarALinea(string $texto, int $ancho): string
     {
@@ -214,6 +250,12 @@ class TicketImpresionService
 
     /**
      * Divide un texto largo en múltiples líneas sin cortar palabras innecesariamente.
+     *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo POS – US-POS-02 / RF-POS-001
      *
      * @return array<int, string>
      */

@@ -25,6 +25,12 @@ class AperturaCaja extends Model
     /**
      * Tipos de datos para el casting automático de atributos.
      *
+     * @autor  kristiankovic
+     *
+     * @fecha  2026-10-15
+     *
+     * @módulo POS – RF-POS-002 / US-POS-04 (CC-39)
+     *
      * @return array<string, string>
      */
     protected function casts(): array

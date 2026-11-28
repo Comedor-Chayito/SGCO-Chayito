@@ -30,6 +30,16 @@ const CANALES = [
   { valor: 'whatsapp',   etiqueta: 'WhatsApp',    icono: markRaw(MessageCircle), desc: 'Pedido por chat' },
 ];
 
+/**
+ * Fija el canal de la orden; si no es mesa, avanza directo al menú.
+ *
+ * @autor  alexis
+ * @fecha  2026-09-18
+ * @módulo POS – RF-POS-001
+ *
+ * @param   {string} valor Canal elegido: 'mesa', 'para_llevar' o 'whatsapp'.
+ * @returns {void}
+ */
 function seleccionarCanal(valor) {
   carrito.canal = valor;
   if (valor !== 'mesa') {
@@ -38,6 +48,16 @@ function seleccionarCanal(valor) {
   }
 }
 
+/**
+ * Asigna la mesa a la orden y avanza al menú.
+ *
+ * @autor  alexis
+ * @fecha  2026-09-18
+ * @módulo POS – RF-POS-001
+ *
+ * @param   {number} id Identificador de la mesa.
+ * @returns {void}
+ */
 function seleccionarMesa(id) {
   carrito.mesaId = id;
   carrito.pasoActual = 2; // Avanza automático

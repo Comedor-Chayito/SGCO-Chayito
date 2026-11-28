@@ -19,6 +19,12 @@ class ActualizarInsumoRequest extends FormRequest
     /**
      * Determina si el usuario está autorizado a realizar esta solicitud.
      *
+     * @autor  alexis
+     *
+     * @fecha  2026-10-13
+     *
+     * @módulo Inventario – RF-INV-003 / CC-45
+     *
      * @return bool
      */
     public function authorize(): bool
@@ -28,6 +34,12 @@ class ActualizarInsumoRequest extends FormRequest
 
     /**
      * Reglas de validación para la actualización de un insumo.
+     *
+     * @autor  alexis
+     *
+     * @fecha  2026-10-13
+     *
+     * @módulo Inventario – RF-INV-003 / CC-45
      *
      * @return array<string, mixed>
      */
@@ -48,6 +60,12 @@ class ActualizarInsumoRequest extends FormRequest
 
     /**
      * Mensajes de validación en español.
+     *
+     * @autor  alexis
+     *
+     * @fecha  2026-10-13
+     *
+     * @módulo Inventario – RF-INV-003 / CC-45
      *
      * @return array<string, string>
      */

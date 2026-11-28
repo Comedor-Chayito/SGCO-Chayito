@@ -19,6 +19,12 @@ class ActualizarUsuarioRequest extends FormRequest
     /**
      * Determina si el usuario autenticado tiene autorización para modificar usuarios.
      *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008
+     *
      * @return bool
      */
     public function authorize(): bool
@@ -28,6 +34,12 @@ class ActualizarUsuarioRequest extends FormRequest
 
     /**
      * Reglas de validación para la actualización de usuario.
+     *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008
      *
      * @return array<string, mixed>
      */
@@ -54,6 +66,12 @@ class ActualizarUsuarioRequest extends FormRequest
 
     /**
      * Mensajes de error en español para validaciones de actualización.
+     *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008
      *
      * @return array<string, string>
      */

@@ -23,6 +23,12 @@ class UsuarioService
     /**
      * Lista los usuarios del sistema aplicando filtros opcionales de búsqueda, rol y estado.
      *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008
+     *
      * @param  array<string, mixed>  $filtros  Filtros opcionales: busqueda, rol, activo.
      * @return Collection<int, User>
      */
@@ -53,6 +59,12 @@ class UsuarioService
     /**
      * Registra un nuevo usuario en el sistema, cifra su contraseña con Bcrypt y le asigna su rol.
      *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008
+     *
      * @param  array<string, mixed>  $datos  Datos validados del usuario.
      * @return User
      */
@@ -76,6 +88,12 @@ class UsuarioService
 
     /**
      * Actualiza la información de un usuario, reasigna su rol y cifra su nueva contraseña si se envía.
+     *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008
      *
      * @param  User  $usuario  Instancia del usuario a modificar.
      * @param  array<string, mixed>  $datos  Datos validados a actualizar.
@@ -124,6 +142,12 @@ class UsuarioService
      * Desactiva la cuenta de un usuario impidiendo inicios de sesión y revocando sus tokens activos.
      * Regla de negocio: Un administrador no puede desactivarse a sí mismo si es el único activo.
      *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008
+     *
      * @param  User  $usuario  Usuario que será desactivado.
      * @param  User|null  $solicitante  Usuario administrador que ejecuta la acción.
      * @return User
@@ -159,6 +183,12 @@ class UsuarioService
     /**
      * Activa una cuenta de usuario previamente inhabilitada.
      *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008
+     *
      * @param  User  $usuario  Usuario a reactivar.
      * @return User
      */
@@ -171,6 +201,12 @@ class UsuarioService
 
     /**
      * Alterna el estado activo de un usuario (activar o desactivar según corresponda).
+     *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008
      *
      * @param  User  $usuario
      * @param  User|null  $solicitante
@@ -191,6 +227,12 @@ class UsuarioService
      * 1. Un administrador no puede eliminarse a sí mismo en sesión.
      * 2. No se puede eliminar al único administrador del sistema.
      * 3. No se puede eliminar si posee registros operativos vinculados (comandas, ventas o retiros).
+     *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008
      *
      * @param  User  $usuario  Usuario a eliminar.
      * @param  User|null  $solicitante  Usuario administrador que ejecuta la acción.
@@ -245,6 +287,12 @@ class UsuarioService
 
     /**
      * Obtiene el catálogo de roles oficiales disponibles en el sistema SGCO-Chayito.
+     *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008
      *
      * @return array<int, string>
      */

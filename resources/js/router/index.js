@@ -156,6 +156,10 @@ const router = createRouter({
 /**
  * Determina la ruta de inicio por defecto según el rol del usuario autenticado.
  *
+ * @autor  CesarZV23005
+ * @fecha  2026-09-20
+ * @módulo Core – RF-ADM-008
+ *
  * @param   {string|null} rol Rol asignado al usuario.
  * @returns {object} Objeto de ruta de Vue Router.
  */

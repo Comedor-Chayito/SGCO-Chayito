@@ -72,6 +72,15 @@ async function sincronizarMenu() {
   return cambios.length > 0;
 }
 
+/**
+ * Vuelve a sincronizar el menú cuando la pestaña del POS se hace visible otra vez.
+ *
+ * @autor  alexis
+ * @fecha  2026-11-17
+ * @módulo POS – US-POS-01 / RF-POS-001
+ *
+ * @returns {void}
+ */
 function alVolverAVerLaPantalla() {
   if (document.visibilityState === 'visible') sincronizarMenu();
 }
@@ -165,6 +174,15 @@ async function confirmarComanda() {
   }
 }
 
+/**
+ * Pasa la bandeja en construcción al ticket y la vacía.
+ *
+ * @autor  alexis
+ * @fecha  2026-09-18
+ * @módulo POS – US-POS-01 / RF-POS-001
+ *
+ * @returns {void}
+ */
 function agregarPlatoAlTicket() {
   if (carrito.platoEnConstruccion.length === 0) return;
   carrito.agregarPlato(carrito.platoEnConstruccion);
@@ -174,7 +192,7 @@ function agregarPlatoAlTicket() {
 </script>
 
 <template>
-  <div class="flex min-h-[100dvh] flex-col bg-[#FAF7F4]" id="vista-pos">
+  <div class="flex min-h-[calc(100dvh-var(--alto-shell,0px))] flex-col bg-[#FAF7F4]" id="vista-pos">
     <!-- Toaster de notificaciones shadcn (vue-sonner) -->
     <Toaster richColors position="top-center" />
 
@@ -198,7 +216,7 @@ function agregarPlatoAlTicket() {
       />
 
       <!-- ── PASO 2: Menú y Carrito ── -->
-      <div v-else-if="carrito.pasoActual === 2" class="flex h-[calc(100dvh-var(--alto-shell,0px))] min-h-0 flex-1 overflow-hidden">
+      <div v-else-if="carrito.pasoActual === 2" class="flex h-[calc(100dvh-var(--alto-shell,0px))] min-h-0 shrink-0 overflow-hidden">
         
         <!-- Zona Menú (Izquierda) -->
         <div class="relative min-w-0 flex-1 overflow-hidden">
@@ -210,7 +228,9 @@ function agregarPlatoAlTicket() {
             <!-- Botón Confirmar Plato (Visible solo si hay ítems armándose) -->
             <div 
               class="pointer-events-auto min-w-0 flex-1 transition-[transform,opacity] duration-200 md:flex-none"
-              :class="carrito.platoEnConstruccion.length > 0 ? 'translate-y-0 opacity-100' : 'translate-y-4 opacity-0 pointer-events-none'"
+              :class="carrito.platoEnConstruccion.length > 0
+                ? 'translate-y-0 opacity-100'
+                : 'translate-y-4 opacity-0 pointer-events-none max-md:hidden'"
             >
               <Button
                 data-testid="agregar-plato"
@@ -222,6 +242,30 @@ function agregarPlatoAlTicket() {
                 <span class="ml-1 shrink-0 border-l border-white/25 pl-3 tabular-nums">
                   ${{ carrito.subtotalPlato.toFixed(2) }}
                 </span>
+              </Button>
+            </div>
+
+            <!-- Registrar orden sin abrir el ticket (solo móvil): deja la comanda en 4 toques -->
+            <div
+              v-if="!carrito.estaVacio && carrito.platoEnConstruccion.length === 0"
+              class="pointer-events-auto min-w-0 flex-1 md:hidden"
+            >
+              <Button
+                data-testid="registrar-orden-movil"
+                class="h-14 w-full rounded-xl bg-[#F26A21] px-4 text-base font-black text-white shadow-[0_12px_30px_-14px_rgba(242,106,33,0.8)] transition-[transform,background-color] hover:bg-[#e05e1c] active:scale-[0.98]"
+                :disabled="carrito.cargando"
+                @click="confirmarComanda"
+              >
+                <span v-if="carrito.cargando" class="flex items-center gap-2">
+                  <span class="size-5 animate-spin rounded-full border-2 border-white border-t-transparent"></span>
+                  Registrando...
+                </span>
+                <template v-else>
+                  <span class="truncate">Registrar orden</span>
+                  <span class="ml-1 shrink-0 border-l border-white/25 pl-3 tabular-nums">
+                    {{ carrito.subtotalFormateado }}
+                  </span>
+                </template>
               </Button>
             </div>
 

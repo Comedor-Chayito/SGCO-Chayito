@@ -27,6 +27,17 @@ class MatrizPermisoService
      */
     public const PERMISOS_CRITICOS_ADMIN = ['usuarios.ver', 'usuarios.editar'];
 
+    /**
+     * Inyecta el servicio de bitácora para auditar los cambios de permisos.
+     *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-11-18
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008
+     *
+     * @param  AuditoriaService  $auditoriaService  Servicio que escribe en la bitácora de auditoría.
+     */
     public function __construct(private readonly AuditoriaService $auditoriaService) {}
 
     /**
@@ -65,6 +76,12 @@ class MatrizPermisoService
 
     /**
      * Construye y retorna la matriz bidimensional completa de roles × permisos.
+     *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-11-16
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008
      *
      * @return array<string, mixed>
      */

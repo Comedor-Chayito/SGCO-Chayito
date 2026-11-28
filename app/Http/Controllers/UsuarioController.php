@@ -20,10 +20,27 @@ use Illuminate\Http\Request;
  */
 class UsuarioController extends Controller
 {
+    /**
+     * Inyecta el servicio de gestión de usuarios.
+     *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008
+     *
+     * @param  UsuarioService  $usuarioService  Servicio con la lógica del CRUD de usuarios.
+     */
     public function __construct(private readonly UsuarioService $usuarioService) {}
 
     /**
      * Lista los usuarios del sistema con sus roles y estados.
+     *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008
      *
      * @param  Request  $request
      * @return JsonResponse
@@ -43,6 +60,12 @@ class UsuarioController extends Controller
     /**
      * Registra un nuevo usuario asignándole un rol oficial.
      *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008
+     *
      * @param  CrearUsuarioRequest  $request
      * @return JsonResponse
      */
@@ -60,6 +83,12 @@ class UsuarioController extends Controller
     /**
      * Devuelve los detalles de un usuario específico.
      *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008
+     *
      * @param  User  $usuario
      * @return JsonResponse
      */
@@ -76,6 +105,12 @@ class UsuarioController extends Controller
 
     /**
      * Modifica los datos y/o rol de un usuario existente.
+     *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008
      *
      * @param  ActualizarUsuarioRequest  $request
      * @param  User  $usuario
@@ -95,6 +130,12 @@ class UsuarioController extends Controller
     /**
      * Elimina permanentemente la cuenta de un usuario si no posee restricciones de integridad.
      *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008
+     *
      * @param  Request  $request
      * @param  User  $usuario
      * @return JsonResponse
@@ -112,6 +153,12 @@ class UsuarioController extends Controller
 
     /**
      * Alterna el estado activo de la cuenta de un usuario (activar o desactivar).
+     *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008
      *
      * @param  Request  $request
      * @param  User  $usuario
@@ -134,6 +181,12 @@ class UsuarioController extends Controller
 
     /**
      * Devuelve el catálogo de roles oficiales disponibles en el sistema.
+     *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008
      *
      * @return JsonResponse
      */

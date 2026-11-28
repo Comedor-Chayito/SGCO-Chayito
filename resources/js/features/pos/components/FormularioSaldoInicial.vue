@@ -214,6 +214,10 @@ async function guardarApertura() {
 /**
  * Formatea número a moneda en dólares ($X.XX).
  *
+ * @autor  kristiankovic
+ * @fecha  2026-10-15
+ * @módulo POS – US-POS-04 / RF-POS-002 (CC-39)
+ *
  * @param {number|string} valor
  * @returns {string}
  */
@@ -223,6 +227,10 @@ function formatearMoneda(valor) {
 
 /**
  * Formatea fecha ISO para mostrar fecha y hora amigable.
+ *
+ * @autor  kristiankovic
+ * @fecha  2026-10-15
+ * @módulo POS – US-POS-04 / RF-POS-002 (CC-39)
  *
  * @param {string} iso
  * @returns {string}

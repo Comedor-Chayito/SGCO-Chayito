@@ -139,6 +139,10 @@ export function useCalculoCambio(totalReferencia) {
 
   /**
    * Asigna el total de la orden como monto recibido (pago exacto).
+   *
+   * @autor  CesarZV23005
+   * @fecha  2026-10-12
+   * @módulo POS – US-POS-03 / CC-33
    */
   function fijarExacto() {
     montoRecibido.value = total.value > 0 ? total.value.toFixed(2) : '0.00';
@@ -146,6 +150,10 @@ export function useCalculoCambio(totalReferencia) {
 
   /**
    * Fija un monto o billete específico directamente.
+   *
+   * @autor  CesarZV23005
+   * @fecha  2026-10-12
+   * @módulo POS – US-POS-03 / CC-33
    *
    * @param {number} valor Monto a fijar.
    */
@@ -156,6 +164,10 @@ export function useCalculoCambio(totalReferencia) {
   /**
    * Suma una cantidad al monto recibido actual (atajo de billetes o monedas).
    *
+   * @autor  CesarZV23005
+   * @fecha  2026-10-12
+   * @módulo POS – US-POS-03 / CC-33
+   *
    * @param {number} incremento Cantidad a incrementar.
    */
   function sumarMonto(incremento) {
@@ -165,6 +177,10 @@ export function useCalculoCambio(totalReferencia) {
 
   /**
    * Limpia el monto recibido.
+   *
+   * @autor  CesarZV23005
+   * @fecha  2026-10-12
+   * @módulo POS – US-POS-03 / CC-33
    */
   function limpiar() {
     montoRecibido.value = '';
@@ -172,6 +188,10 @@ export function useCalculoCambio(totalReferencia) {
 
   /**
    * Cambia el método de pago y fija el total como monto recibido si no es efectivo.
+   *
+   * @autor  CesarZV23005
+   * @fecha  2026-10-12
+   * @módulo POS – US-POS-03 / CC-33
    *
    * @param {'efectivo'|'tarjeta'|'transferencia'} metodo Método seleccionado.
    */
