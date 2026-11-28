@@ -284,6 +284,15 @@ async function seleccionarPlatillo(platillo) {
   }
 }
 
+/**
+ * Regresa a la lista de platillos y descarta la receta en edición.
+ *
+ * @autor  alexis
+ * @fecha  2026-10-13
+ * @módulo Inventario – RF-INV-003
+ *
+ * @returns {void}
+ */
 function volverListaPlatillos() {
   platilloSeleccionado.value = null;
   receta.value = [];
@@ -323,6 +332,15 @@ function abrirEditar(renglon) {
   modalAbierto.value = true;
 }
 
+/**
+ * Cierra el modal de la receta.
+ *
+ * @autor  alexis
+ * @fecha  2026-10-13
+ * @módulo Inventario – RF-INV-003
+ *
+ * @returns {void}
+ */
 function cerrarModal() {
   modalAbierto.value = false;
 }

@@ -21,6 +21,12 @@ class Receta extends Model
     /**
      * Inicializa eventos del modelo. Si no se indica unidad_consumo,
      * asume por defecto la unidad de medida del insumo asociado.
+     *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-10-22
+     *
+     * @módulo Inventario – RF-INV-003
      */
     protected static function booted(): void
     {

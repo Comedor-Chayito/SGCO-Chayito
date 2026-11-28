@@ -15,7 +15,9 @@ use Spatie\Permission\Traits\HasRoles;
  * Modelo de Usuario del Sistema con autenticación Sanctum y RBAC Spatie (US-ADM-01 / US-ADM-02).
  *
  * @autor  Equipo SGCO-Chayito
+ *
  * @fecha  2026-09-20
+ *
  * @módulo Administración y Seguridad – RF-ADM-008
  */
 class User extends Authenticatable
@@ -58,6 +60,12 @@ class User extends Authenticatable
     /**
      * Get the attributes that should be cast.
      *
+     * @autor  alexis
+     *
+     * @fecha  2026-09-17
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008
+     *
      * @return array<string, string>
      */
     protected function casts(): array
@@ -74,7 +82,9 @@ class User extends Authenticatable
      * (creación, modificación, desactivación, cambios de rol).
      *
      * @autor  manuelmv15
+     *
      * @fecha  2026-09-20
+     *
      * @módulo Administración y Seguridad – RF-ADM-008 / CC-87
      *
      * @return MorphMany<Auditoria>
@@ -87,6 +97,12 @@ class User extends Authenticatable
     /**
      * Accesor para obtener el rol principal asignado al usuario.
      *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008
+     *
      * @return string|null
      */
     public function getRolAttribute(): ?string
@@ -96,6 +112,12 @@ class User extends Authenticatable
 
     /**
      * Accesor para obtener todos los nombres de permisos asociados al usuario.
+     *
+     * @autor  CesarZV23005
+     *
+     * @fecha  2026-09-20
+     *
+     * @módulo Administración y Seguridad – RF-ADM-008
      *
      * @return array<string>
      */

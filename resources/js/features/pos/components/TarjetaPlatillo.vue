@@ -27,6 +27,15 @@ const props = defineProps({
 
 const emit = defineEmits(['agregar']);
 
+/**
+ * Emite el platillo de la tarjeta para agregarlo al ticket.
+ *
+ * @autor  alexis
+ * @fecha  2026-09-18
+ * @módulo POS – RF-POS-001
+ *
+ * @returns {void}
+ */
 function onTap() {
   emit('agregar', props.platillo);
 }
