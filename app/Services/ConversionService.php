@@ -159,7 +159,8 @@ class ConversionService
             'conteo' => ['unidad', 'docena', 'caja', 'bolsa'],
         ];
 
-        return $grupos[$familia] ?? [$unidad];
+        // Unidad desconocida: se revisa antes de indexar, PHP 8.5 rechaza null como índice (IN-CP-Q1-03-01)
+        return $familia === null ? [$unidad] : $grupos[$familia];
     }
 
     /**
