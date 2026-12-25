@@ -49,7 +49,7 @@ class PlatilloService
      */
     public function listar(array $filtros = []): Collection
     {
-        $query = Platillo::query()->orderBy('nombre', 'asc');
+        $query = Platillo::query()->with('categoria:id,nombre,seccion,activa')->orderBy('nombre', 'asc');
 
         if (! empty($filtros['busqueda'])) {
             $query->where('nombre', 'like', '%'.trim($filtros['busqueda']).'%');
@@ -64,6 +64,35 @@ class PlatilloService
         }
 
         return $query->get();
+    }
+
+    /**
+     * Lista los platillos para armar el menú del día: datos mínimos, disponibilidad y categoría,
+     * ordenados como aparecen en el POS (por orden de categoría y luego por nombre).
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo Inventario – US-ADM-03 / CC-106
+     *
+     * @return Collection<int, Platillo>
+     */
+    public function listarParaMenuDelDia(): Collection
+    {
+        return Platillo::query()
+            ->with('categoria:id,nombre,seccion,orden')
+            ->leftJoin('categorias_platillo', 'categorias_platillo.id', '=', 'platillos.categoria_platillo_id')
+            ->orderByRaw('categorias_platillo.orden IS NULL')
+            ->orderBy('categorias_platillo.orden')
+            ->orderBy('platillos.nombre')
+            ->get([
+                'platillos.id',
+                'platillos.nombre',
+                'platillos.precio_unitario',
+                'platillos.disponible',
+                'platillos.categoria_platillo_id',
+            ]);
     }
 
     /**
@@ -84,10 +113,11 @@ class PlatilloService
             'nombre' => trim($datos['nombre']),
             'descripcion' => isset($datos['descripcion']) ? trim($datos['descripcion']) : null,
             'precio_unitario' => $datos['precio_unitario'],
+            'categoria_platillo_id' => $datos['categoria_platillo_id'],
             'disponible' => $datos['disponible'] ?? true,
         ]);
 
-        return $platillo->refresh();
+        return $platillo->refresh()->load('categoria:id,nombre,seccion,activa');
     }
 
     /**
@@ -114,6 +144,7 @@ class PlatilloService
                 'nombre' => trim($datos['nombre']),
                 'descripcion' => isset($datos['descripcion']) ? trim($datos['descripcion']) : null,
                 'precio_unitario' => $datos['precio_unitario'],
+                'categoria_platillo_id' => $datos['categoria_platillo_id'] ?? $platillo->categoria_platillo_id,
             ]);
 
             $precioNuevo = $this->normalizarPrecio($datos['precio_unitario']);
@@ -127,7 +158,7 @@ class PlatilloService
                 );
             }
 
-            return $platillo->refresh();
+            return $platillo->refresh()->load('categoria:id,nombre,seccion,activa');
         });
     }
 

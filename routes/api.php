@@ -3,6 +3,7 @@
 use App\Http\Controllers\AperturaCajaController;
 use App\Http\Controllers\AuditoriaController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CategoriaPlatilloController;
 use App\Http\Controllers\CierreCajaController;
 use App\Http\Controllers\ComandaController;
 use App\Http\Controllers\CompraController;
@@ -129,6 +130,18 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::patch('/mesas/{mesa}/toggle-activo', [MesaController::class, 'toggleActivo']);
     });
 
+    // Panel de configuración — categorías de platillo; su sección ubica al platillo en el POS.
+    // Sin DELETE: los platillos las referencian, por eso solo se desactivan.
+    Route::middleware('role:administrador|socio')->group(function () {
+        Route::get('/categorias-platillo', [CategoriaPlatilloController::class, 'index']);
+        Route::post('/categorias-platillo', [CategoriaPlatilloController::class, 'store']);
+        Route::put('/categorias-platillo/{categoriaPlatillo}', [CategoriaPlatilloController::class, 'update']);
+        Route::patch(
+            '/categorias-platillo/{categoriaPlatillo}/toggle-activo',
+            [CategoriaPlatilloController::class, 'toggleActivo'],
+        );
+    });
+
     // US-ADM-03 / CC-104 / CC-106: catálogo de platillos exclusivo de administración y socios.
     // IMPORTANTE: /platillos/catalogo debe ir antes de /platillos/{platillo} para evitar conflicto de rutas
     Route::middleware('role:administrador|socio')->group(function () {
@@ -137,6 +150,12 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/platillos/{platillo}', [PlatilloController::class, 'show']);
         Route::put('/platillos/{platillo}', [PlatilloController::class, 'update']);
         Route::delete('/platillos/{platillo}', [PlatilloController::class, 'destroy']);
+    });
+
+    // Menú del día: cocina lo arma cada mañana junto con administración; queda en la bitácora.
+    // Crear, editar precios o borrar platillos sigue siendo exclusivo de administración.
+    Route::middleware('role:cocinero|cocinera|administrador|socio')->group(function () {
+        Route::get('/menu-del-dia', [PlatilloController::class, 'menuDelDia']);
         Route::patch('/platillos/{platillo}/disponibilidad', [PlatilloController::class, 'disponibilidad']);
     });
 

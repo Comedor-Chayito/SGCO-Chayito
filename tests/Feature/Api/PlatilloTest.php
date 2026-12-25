@@ -3,6 +3,7 @@
 namespace Tests\Feature\Api;
 
 use App\Http\Requests\RegistrarComandaRequest;
+use App\Models\CategoriaPlatillo;
 use App\Models\Comanda;
 use App\Models\Insumo;
 use App\Models\Mesa;
@@ -154,8 +155,12 @@ class PlatilloTest extends TestCase
             $this->getJson("/api/platillos/{$platillo->id}")->assertForbidden();
             $this->putJson("/api/platillos/{$platillo->id}", $payload)->assertForbidden();
             $this->deleteJson("/api/platillos/{$platillo->id}")->assertForbidden();
-            $this->patchJson("/api/platillos/{$platillo->id}/disponibilidad", ['disponible' => false])
-                ->assertForbidden();
+
+            // Cocina arma el menú del día: es el único endpoint del catálogo que puede usar
+            if ($rol !== 'cocinero') {
+                $this->patchJson("/api/platillos/{$platillo->id}/disponibilidad", ['disponible' => false])
+                    ->assertForbidden();
+            }
         }
 
         $this->assertDatabaseHas('platillos', [
@@ -201,7 +206,11 @@ class PlatilloTest extends TestCase
     {
         Sanctum::actingAs($this->usuarioConRol('socio'));
 
-        $this->postJson('/api/platillos', ['nombre' => 'Sopa', 'precio_unitario' => 3.25])
+        $this->postJson('/api/platillos', [
+            'nombre' => 'Sopa',
+            'precio_unitario' => 3.25,
+            'categoria_platillo_id' => CategoriaPlatillo::value('id'),
+        ])
             ->assertCreated()
             ->assertJsonPath('status', 'ok');
 
@@ -227,6 +236,7 @@ class PlatilloTest extends TestCase
             'nombre' => '  Sopa de Res  ',
             'descripcion' => 'Sopa del día',
             'precio_unitario' => 4.5,
+            'categoria_platillo_id' => CategoriaPlatillo::value('id'),
         ])
             ->assertCreated()
             ->assertJsonStructure(['status', 'message', 'data' => ['id', 'nombre', 'precio_unitario']])
@@ -520,11 +530,21 @@ class PlatilloTest extends TestCase
      */
     public function test_precio_en_los_limites_validos_es_aceptado(): void
     {
-        $this->postJson('/api/platillos', ['nombre' => 'Mínimo', 'precio_unitario' => 0.01])
+        $categoria = CategoriaPlatillo::value('id');
+
+        $this->postJson('/api/platillos', [
+            'nombre' => 'Mínimo',
+            'precio_unitario' => 0.01,
+            'categoria_platillo_id' => $categoria,
+        ])
             ->assertCreated()
             ->assertJsonPath('data.precio_unitario', '0.01');
 
-        $this->postJson('/api/platillos', ['nombre' => 'Máximo', 'precio_unitario' => 99999999.99])
+        $this->postJson('/api/platillos', [
+            'nombre' => 'Máximo',
+            'precio_unitario' => 99999999.99,
+            'categoria_platillo_id' => $categoria,
+        ])
             ->assertCreated()
             ->assertJsonPath('data.precio_unitario', '99999999.99');
     }
