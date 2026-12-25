@@ -21,6 +21,9 @@ class ExistenciaAreaOperativa extends Model
      *
      * @var string
      */
+    /** Área que recibe la materia prima y la consume al producir lotes del menú del día. */
+    public const AREA_COCINA = 'cocina';
+
     protected $table = 'existencias_area_operativa';
 
     /**

@@ -17,6 +17,7 @@ use App\Http\Controllers\MovimientoCajaController;
 use App\Http\Controllers\MovimientoContableController;
 use App\Http\Controllers\MovimientoInventarioController;
 use App\Http\Controllers\PlatilloController;
+use App\Http\Controllers\ProduccionCocinaController;
 use App\Http\Controllers\RecetaController;
 use App\Http\Controllers\RequisicionController;
 use App\Http\Controllers\RetiroController;
@@ -150,6 +151,12 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/platillos/{platillo}', [PlatilloController::class, 'show']);
         Route::put('/platillos/{platillo}', [PlatilloController::class, 'update']);
         Route::delete('/platillos/{platillo}', [PlatilloController::class, 'destroy']);
+    });
+
+    // Producción por lote: cocina registra lo que prepara y se descuenta del inventario de Cocina
+    Route::middleware('role:cocinero|cocinera|administrador|socio')->group(function () {
+        Route::get('/producciones-cocina', [ProduccionCocinaController::class, 'index']);
+        Route::post('/producciones-cocina', [ProduccionCocinaController::class, 'store']);
     });
 
     // Menú del día: cocina lo arma cada mañana junto con administración; queda en la bitácora.

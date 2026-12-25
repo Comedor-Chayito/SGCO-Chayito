@@ -2,6 +2,7 @@ import {
   BarChart3,
   ChefHat,
   ClipboardList,
+  CookingPot,
   FileDown,
   Landmark,
   Package,
@@ -32,6 +33,7 @@ export const ITEMS_NAVEGACION = [
     titulo: 'Inventario',
     items: [
       { etiqueta: 'Menú del día', ruta: 'menu-del-dia', icono: ChefHat, roles: ['cocinero', 'cocinera', 'administrador', 'socio'] },
+      { etiqueta: 'Producción del día', ruta: 'produccion', icono: CookingPot, roles: ['cocinero', 'cocinera', 'administrador', 'socio'] },
       { etiqueta: 'Consultar inventario', ruta: 'inventario', icono: Package, roles: ['cocinero', 'cocinera', 'administrador', 'socio'] },
       { etiqueta: 'Solicitar insumos', ruta: 'nueva-requisicion', icono: ClipboardList, roles: ['cocinero', 'cocinera', 'administrador', 'socio'] },
       { etiqueta: 'Gestionar requisiciones', ruta: 'gestion-requisiciones', icono: ClipboardList, roles: ['administrador', 'socio'] },
