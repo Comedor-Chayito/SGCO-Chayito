@@ -8,9 +8,9 @@ use App\Models\Mesa;
 use App\Models\Platillo;
 
 /**
- * CP-Q2-01: BPMN comanda → cobro → deducción → cierre de caja (CC-145).
- * El mesero registra, la cuenta queda abierta en caja, el cajero cobra, el sistema descuenta
- * la bodega y el cajero cierra la caja con el cuadre del día. En el comedor a la vista no
+ * CP-Q2-01: BPMN comanda → cobro → cierre de caja (CC-145).
+ * El mesero registra, la cuenta queda abierta en caja, el cajero cobra sin tocar inventario
+ * (lo descuenta la producción por lote de cocina) y cierra la caja con el cuadre del día. En el comedor a la vista no
  * hay cola de cocina: la comida ya está servida en el buffet.
  *
  * @autor  Cristian Alexis Ventura Ventura
@@ -32,7 +32,7 @@ class FlujoComandaCobroCierreTest extends IntegracionTestCase
      *
      * @return void
      */
-    public function test_cp_q2_01_e1_comanda_recorre_caja_cobro_deduccion_y_cierre(): void
+    public function test_cp_q2_01_e1_comanda_recorre_caja_cobro_y_cierre(): void
     {
         $pollo = Platillo::where('nombre', 'Pollo Asado')->firstOrFail();
         $arroz = Platillo::where('nombre', 'Arroz Blanco')->firstOrFail();
@@ -75,10 +75,11 @@ class FlujoComandaCobroCierreTest extends IntegracionTestCase
         $this->assertSame('pagada', Comanda::find($comandaId)->estado);
         $this->assertSame('libre', $mesa->fresh()->estado);
 
-        // Sistema: deducción por receta (2 × 0.300 kg de pollo; aceite 2 × 0.010 + 2 × 0.005 lt; 2 × 0.080 kg de arroz)
-        $this->assertSame('17.900000', Insumo::where('nombre', 'Pollo en piezas')->value('stock_actual'));
-        $this->assertSame('8.970000', Insumo::where('nombre', 'Aceite vegetal')->value('stock_actual'));
-        $this->assertSame('21.840000', Insumo::where('nombre', 'Arroz')->value('stock_actual'));
+        // Sistema: el cobro no toca la bodega; el inventario lo descuenta la producción por lote
+        $this->assertSame('18.500000', Insumo::where('nombre', 'Pollo en piezas')->value('stock_actual'));
+        $this->assertSame('9.000000', Insumo::where('nombre', 'Aceite vegetal')->value('stock_actual'));
+        $this->assertSame('22.000000', Insumo::where('nombre', 'Arroz')->value('stock_actual'));
+        $this->assertDatabaseCount('movimientos_inventario', 0);
 
         // Cajero: retiro parcial de $3.00 y cierre con $53.00 en gaveta
         $this->assertContratoOk($this->postJson('/api/retiros', ['monto' => 3.00, 'motivo' => 'Compra de hielo']), 201);

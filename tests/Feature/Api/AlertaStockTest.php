@@ -2,13 +2,12 @@
 
 namespace Tests\Feature\Api;
 
-use App\Models\Comanda;
 use App\Models\Insumo;
 use App\Models\Mesa;
-use App\Models\Platillo;
-use App\Models\Receta;
+use App\Models\MovimientoInventario;
 use App\Models\User;
 use App\Services\InsumoService;
+use App\Services\MovimientoInventarioService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Spatie\Permission\Models\Role;
@@ -437,19 +436,19 @@ class AlertaStockTest extends TestCase
     }
 
     /**
-     * Valida que la deducción automática por cobro en POS activa la aparición del insumo en alertas (CC-59).
+     * Valida que la salida de bodega hacia Cocina por requisición activa la alerta del insumo
+     * (CC-59). Con el comedor a la vista el cobro ya no descuenta bodega.
      *
-     * @autor  Equipo SGCO-Chayito
+     * @autor  manuelmv15
      *
-     * @fecha  2026-10-22
+     * @fecha  2026-12-25
      *
      * @módulo Inventario – RF-INV-004 / CC-59
      *
      * @return void
      */
-    public function test_deduccion_de_inventario_por_cobro_activa_aparicion_en_endpoint_alertas(): void
+    public function test_salida_por_requisicion_activa_aparicion_en_endpoint_alertas(): void
     {
-        // Insumo con stock apenas superior al mínimo
         $insumo = Insumo::create([
             'nombre' => 'Costilla de Cerdo',
             'unidad_medida' => 'lb',
@@ -457,52 +456,20 @@ class AlertaStockTest extends TestCase
             'stock_minimo' => 10.000,
         ]);
 
-        $platillo = Platillo::create([
-            'nombre' => 'Costilla Asada',
-            'precio_unitario' => 7.00,
-            'disponible' => true,
-        ]);
-
-        Receta::create([
-            'platillo_id' => $platillo->id,
-            'insumo_id' => $insumo->id,
-            'cantidad_por_porcion' => 1.000, // 1 lb por plato
-            'unidad_consumo' => 'lb',
-        ]);
-
-        // Antes del cobro, no hay alertas
+        Sanctum::actingAs($this->cocinero);
         $this->assertCount(0, $this->getJson('/api/insumos/alertas')->json('data'));
 
-        // Se registra y cobra una comanda de 2 platos (deduce 2 lb de costilla)
-        $comanda = Comanda::create([
-            'mesa_id' => $this->mesa->id,
-            'usuario_id' => $this->cajero->id,
-            'canal' => 'mesa',
-            'estado' => 'pendiente',
-            'subtotal' => 14.00,
-        ]);
+        // La transferencia a Cocina resta 2 lb de bodega: 10.500 - 2.000 = 8.500 lb
+        app(MovimientoInventarioService::class)->aplicar(
+            $insumo,
+            -2,
+            MovimientoInventario::TIPO_REQUISICION,
+            $this->cocinero->id,
+        );
 
-        $comanda->detalles()->create([
-            'platillo_id' => $platillo->id,
-            'cantidad' => 2,
-            'precio_unitario' => 7.00,
-        ]);
-
-        Sanctum::actingAs($this->cajero);
-        $resCobro = $this->postJson('/api/cobros', [
-            'comanda_id' => $comanda->id,
-            'monto_recibido' => 20.00,
-        ]);
-
-        $resCobro->assertStatus(201);
-
-        // Stock resultante: 10.500 - 2.000 = 8.500 lb (menor a 10.000 lb)
         $this->assertEquals(8.500, (float) $insumo->fresh()->stock_actual);
-
-        // Ahora debe figurar en el endpoint de alertas con estado 'bajo'
-        Sanctum::actingAs($this->cocinero);
-        $resAlertas = $this->getJson('/api/insumos/alertas');
-        $resAlertas->assertStatus(200)
+        $this->getJson('/api/insumos/alertas')
+            ->assertStatus(200)
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $insumo->id)
             ->assertJsonPath('data.0.estado_stock', 'bajo');

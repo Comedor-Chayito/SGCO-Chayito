@@ -11,22 +11,18 @@ use Illuminate\Validation\ValidationException;
 class CobroService
 {
     /**
-     * Inicializa el servicio de cobro con la deducción automática de inventario y la
-     * verificación del estado de la caja.
+     * Inicializa el servicio de cobro con la verificación del estado de la caja.
+     * El cobro no toca el inventario: lo descuenta la producción por lote de cocina.
      *
-     * @autor  Alexis
+     * @autor  manuelmv15
      *
-     * @fecha  2026-10-19
+     * @fecha  2026-12-25
      *
-     * @módulo Inventario – RF-INV-003 / CC-47
+     * @módulo POS – RF-POS-002 / RF-INV-003
      *
-     * @param  DeduccionInventarioService  $deduccionInventarioService  Servicio de consumo por receta.
      * @param  EstadoCajaService  $estadoCajaService  Servicio que valida apertura y cierre de caja.
      */
-    public function __construct(
-        private readonly DeduccionInventarioService $deduccionInventarioService,
-        private readonly EstadoCajaService $estadoCajaService,
-    ) {}
+    public function __construct(private readonly EstadoCajaService $estadoCajaService) {}
 
     /**
      * Procesa el cobro de una comanda dentro de una transacción de base de datos.
@@ -78,7 +74,6 @@ class CobroService
                 'metodo_pago' => $metodoPago,
             ]);
 
-            $this->deduccionInventarioService->descontarPorComanda($comanda, $usuarioId);
             $comanda->update(['estado' => 'pagada']);
 
             // Liberar la mesa asociada si no quedan otras comandas activas (CC-34)

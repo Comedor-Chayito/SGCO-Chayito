@@ -3,6 +3,7 @@
 namespace Tests\Feature\Api;
 
 use App\Models\Comanda;
+use App\Models\ExistenciaAreaOperativa;
 use App\Models\Insumo;
 use App\Models\Mesa;
 use App\Models\Platillo;
@@ -134,15 +135,16 @@ class CobroTest extends TestCase
     }
 
     /**
-     * Valida que el cobro descuenta cada receta según cantidad vendida y unidad de bodega.
+     * Valida que el cobro no toca el inventario: ni bodega ni Cocina. Lo descuenta la
+     * producción por lote (CLAUDE.md §8, comedor a la vista).
      *
-     * @autor  Alexis
+     * @autor  manuelmv15
      *
-     * @fecha  2026-10-19
+     * @fecha  2026-12-25
      *
-     * @módulo Inventario – RF-INV-003 / CC-47
+     * @módulo POS – RF-POS-002 / RF-INV-003
      */
-    public function test_cobro_descuenta_recetas_convertidas_segun_cantidad_vendida(): void
+    public function test_cobro_no_descuenta_inventario(): void
     {
         $pollo = Insumo::create([
             'nombre' => 'Pollo',
@@ -150,24 +152,16 @@ class CobroTest extends TestCase
             'stock_actual' => 5,
             'stock_minimo' => 1,
         ]);
-        $salsa = Insumo::create([
-            'nombre' => 'Salsa roja',
-            'unidad_medida' => 'ml',
-            'stock_actual' => 1000,
-            'stock_minimo' => 100,
+        $existenciaCocina = ExistenciaAreaOperativa::create([
+            'area' => ExistenciaAreaOperativa::AREA_COCINA,
+            'insumo_id' => $pollo->id,
+            'stock_actual' => 3,
         ]);
-
         Receta::create([
             'platillo_id' => $this->platillo->id,
             'insumo_id' => $pollo->id,
             'cantidad_por_porcion' => 200,
             'unidad_consumo' => 'g',
-        ]);
-        Receta::create([
-            'platillo_id' => $this->platillo->id,
-            'insumo_id' => $salsa->id,
-            'cantidad_por_porcion' => 50,
-            'unidad_consumo' => 'ml',
         ]);
 
         $this->postJson('/api/cobros', [
@@ -175,9 +169,9 @@ class CobroTest extends TestCase
             'monto_recibido' => 10,
         ])->assertStatus(201);
 
-        // La comanda incluye 2 platillos: 2 × 200 g = 0.4 kg y 2 × 50 ml = 100 ml.
-        $this->assertSame('4.600000', $pollo->fresh()->stock_actual);
-        $this->assertSame('900.000000', $salsa->fresh()->stock_actual);
+        $this->assertSame('5.000000', $pollo->fresh()->stock_actual);
+        $this->assertSame('3.000000', $existenciaCocina->fresh()->stock_actual);
+        $this->assertDatabaseCount('movimientos_inventario', 0);
     }
 
     /**
