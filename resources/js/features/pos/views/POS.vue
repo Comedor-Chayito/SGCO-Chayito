@@ -175,15 +175,17 @@ async function confirmarComanda() {
     if (comanda && esAgregado) {
       sheetAbierto.value = false;
       toast.success(`Agregado a la orden #${comanda.id}`, {
-        description: `Nuevo total de la cuenta: $${Number(comanda.subtotal).toFixed(2)}`,
-        duration: 6000,
+        description: `Nuevo total de la cuenta: $${Number(comanda.subtotal).toFixed(2)}. `
+          + 'Actualiza el papel del cliente.',
+        duration: 8000,
       });
     } else if (comanda) {
       sheetAbierto.value = false; // Cierra el sheet si estaba abierto en móvil
       recargarMesas();
+      // El cliente paga en caja con un papel donde el mesero anota número y total
       toast.success(`Comanda #${comanda.id} registrada`, {
-        description: 'La orden ya está en la cola de cocina.',
-        duration: 4000,
+        description: `Anota en el papel: orden #${comanda.id} · $${Number(comanda.subtotal).toFixed(2)}`,
+        duration: 8000,
       });
     } else if (carrito.requiereRevision) {
       // El precio cambió entre la verificación y el registro: el servidor no creó la comanda.

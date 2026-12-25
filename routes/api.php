@@ -155,8 +155,9 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::patch('/comandas/{comanda}/mesa', [ComandaController::class, 'asignarMesa']);
     });
 
+    // El mesero solo ve las cuentas abiertas (ListarComandasRequest); el historial es de caja
     Route::get('/comandas', [ComandaController::class, 'index'])
-        ->middleware('role:cajero|administrador|socio');
+        ->middleware('role:mesero|cajero|administrador|socio');
 
     // US-POS-02: Cola de cocina y cambio de estado (CC-27 / CC-28)
     // IMPORTANTE: /comandas/cocina debe ir antes de /comandas/{comanda} para evitar conflicto de rutas

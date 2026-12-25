@@ -12,10 +12,11 @@ import { useCarritoStore } from '@/features/pos/stores/useCarritoStore.js';
 import { asignarMesaComanda } from '@/features/pos/services/posService.js';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Store, ShoppingBag, MessageCircle, PlusCircle, Armchair, X } from '@lucide/vue';
-import { computed, markRaw, ref } from 'vue';
+import { Store, ShoppingBag, MessageCircle, X } from '@lucide/vue';
+import { computed, markRaw, nextTick, ref } from 'vue';
 import { toast } from 'vue-sonner';
 import EncabezadoOperacion from '@/shared/components/EncabezadoOperacion.vue';
+import ListaCuentasAbiertas from '@/features/pos/components/ListaCuentasAbiertas.vue';
 
 const props = defineProps({
   mesas: {
@@ -34,10 +35,8 @@ const CANALES = [
   { valor: 'whatsapp',   etiqueta: 'WhatsApp',    icono: markRaw(MessageCircle), desc: 'Pedido por chat' },
 ];
 
-// Número de la orden abierta sobre la que se trabaja (agregar platillos o asignar mesa)
-const numeroOrdenDestino = ref('');
-
-const ordenDestinoValida = computed(() => /^\d+$/.test(numeroOrdenDestino.value.trim()));
+// Lista de cuentas abiertas; se refresca al asignar una mesa
+const listaCuentas = ref(null);
 
 // Orden a la que se le está eligiendo mesa; null = la grilla elige mesa para una orden nueva
 const ordenParaMesa = ref(null);
@@ -98,32 +97,36 @@ function continuarSinMesa() {
 
 /**
  * Pasa al menú para sumar ítems a una orden abierta en vez de registrar una nueva.
- * Si la orden no existe o ya se cobró, el servidor lo rechaza al confirmar.
+ * Si la orden se cobró mientras tanto, el servidor lo rechaza al confirmar.
  *
  * @autor  manuelmv15
  * @fecha  2026-12-25
  * @módulo POS – RF-POS-001
  *
+ * @param   {Object} cuenta Cuenta abierta elegida en la lista.
  * @returns {void}
  */
-function agregarAOrdenAbierta() {
-  if (!ordenDestinoValida.value) return;
-  carrito.comandaDestinoId = Number(numeroOrdenDestino.value.trim());
+function agregarAOrdenAbierta(cuenta) {
+  carrito.comandaDestinoId = cuenta.id;
   carrito.pasoActual = 2;
 }
 
 /**
- * Pone la grilla de mesas en modo "asignar mesa" para la orden escrita.
+ * Pone la grilla de mesas en modo "asignar mesa" para la cuenta elegida.
  *
  * @autor  manuelmv15
  * @fecha  2026-12-25
  * @módulo POS – RF-POS-001
  *
- * @returns {void}
+ * @param   {Object} cuenta Cuenta abierta elegida en la lista.
+ * @returns {Promise<void>}
  */
-function iniciarAsignacionMesa() {
-  if (!ordenDestinoValida.value) return;
-  ordenParaMesa.value = Number(numeroOrdenDestino.value.trim());
+async function iniciarAsignacionMesa(cuenta) {
+  ordenParaMesa.value = cuenta.id;
+
+  // La grilla queda debajo de la lista: se lleva al mesero hasta el aviso
+  await nextTick();
+  document.getElementById('aviso-asignar-mesa')?.scrollIntoView({ behavior: 'smooth' });
 }
 
 /**
@@ -157,8 +160,8 @@ async function asignarMesaAOrden(mesa) {
     await asignarMesaComanda(ordenParaMesa.value, mesa.id);
     toast.success(`Orden #${ordenParaMesa.value} en la mesa ${mesa.numero}`);
     ordenParaMesa.value = null;
-    numeroOrdenDestino.value = '';
     emit('mesas-actualizadas');
+    listaCuentas.value?.recargar();
   } catch (error) {
     toast.error(error.response?.data?.message ?? 'No se pudo asignar la mesa.');
   } finally {
@@ -195,59 +198,12 @@ function alTocarMesa(mesa) {
 
     <div class="mx-auto w-full max-w-4xl space-y-8 p-4 md:p-6">
 
-    <!-- Orden abierta: agregar la bebida pedida en la mesa o asignar la mesa donde se sentó -->
-    <section
-      id="seccion-agregar-orden"
-      class="rounded-2xl border border-[#E5E0DB] bg-white p-4 shadow-xs"
-    >
-      <h2 class="mb-1 text-lg font-extrabold tracking-tight text-zinc-900">
-        ¿Ya tiene orden?
-      </h2>
-      <p class="mb-3 text-sm text-[#6B6B6B]">
-        Escribe el número de orden para agregarle platillos o asignarle mesa.
-      </p>
-      <form class="flex flex-col gap-2 sm:flex-row" @submit.prevent="agregarAOrdenAbierta">
-        <label for="numero-orden-destino" class="sr-only">Número de orden abierta</label>
-        <input
-          id="numero-orden-destino"
-          v-model="numeroOrdenDestino"
-          type="text"
-          inputmode="numeric"
-          pattern="[0-9]*"
-          placeholder="N.º de orden"
-          class="min-h-[44px] w-full min-w-0 flex-1 px-4
-            rounded-xl border border-[#E5E0DB] bg-white
-            text-base font-semibold text-[#3D3D3D]
-            focus:outline-none focus:ring-2 focus:ring-[#F26A21]/30 focus:border-[#F26A21]"
-        />
-        <div class="grid grid-cols-2 gap-2">
-          <Button
-            type="submit"
-            data-testid="agregar-a-orden"
-            class="min-h-[44px] gap-2 px-4
-              rounded-xl bg-[#F26A21] hover:bg-[#e05e1c]
-              font-bold text-white"
-            :disabled="!ordenDestinoValida"
-          >
-            <PlusCircle class="size-5" :stroke-width="2.25" />
-            Agregar
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            data-testid="asignar-mesa-orden"
-            class="min-h-[44px] gap-2 px-4
-              rounded-xl border-[#E5E0DB] bg-white
-              font-bold text-[#3D3D3D]"
-            :disabled="!ordenDestinoValida"
-            @click="iniciarAsignacionMesa"
-          >
-            <Armchair class="size-5" :stroke-width="2.25" />
-            Asignar mesa
-          </Button>
-        </div>
-      </form>
-    </section>
+    <!-- Cuentas abiertas: total para el papel, agregar la bebida o asignar la mesa -->
+    <ListaCuentasAbiertas
+      ref="listaCuentas"
+      @agregar="agregarAOrdenAbierta"
+      @asignar-mesa="iniciarAsignacionMesa"
+    />
 
     <!-- Sección de Canales (oculta mientras se asigna mesa a una orden abierta) -->
     <section v-if="ordenParaMesa === null">

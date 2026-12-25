@@ -164,6 +164,11 @@ test.describe('POS - Cambios del catálogo con la pantalla abierta (US-ADM-03)',
       return route.fulfill(respuesta(estado.menu));
     });
     await page.route('**/api/mesas', (route) => route.fulfill(respuesta([])));
+    // Lista de cuentas abiertas del paso 1: vacía, para no tocar el backend real
+    await page.route(
+      (url) => url.pathname.endsWith('/api/comandas') && url.searchParams.get('estado') === 'abiertas',
+      (route) => route.fulfill(respuesta([])),
+    );
     await page.route('**/api/comandas', (route) => {
       estado.solicitudesComanda.push(route.request().postDataJSON());
 
@@ -298,9 +303,39 @@ test.describe('POS - Comedor a la vista: órdenes abiertas y mesas', () => {
     await page.route('**/api/mesas', (route) => route.fulfill(responder([
       { id: 1, numero: 1, capacidad: 4, estado: 'ocupada' },
     ])));
+    await page.route(
+      (url) => url.pathname.endsWith('/api/comandas') && url.searchParams.get('estado') === 'abiertas',
+      (route) => route.fulfill(responder([{
+        id: 55,
+        canal: 'mesa',
+        estado: 'pendiente',
+        subtotal: '3.50',
+        mesa: null,
+        usuario: { id: 2, name: 'Mesero E2E' },
+        detalles: [{ id: 1, cantidad: 1, precio_unitario: '3.50', platillo: { nombre: 'Pollo Asado' } }],
+      }])),
+    );
   });
 
-  test('agrega ítems a una orden abierta sin escribir en el backend', async ({ page }) => {
+  test('muestra las cuentas abiertas con número y total, y filtra por orden', async ({ page }) => {
+    await page.goto('/pos');
+
+    const cuenta = page.getByTestId('cuenta-55');
+    await expect(cuenta).toContainText('Orden #55');
+    await expect(cuenta).toContainText('$3.50');
+    await expect(cuenta).toContainText('Sin mesa');
+
+    await page.locator('#buscar-cuenta-mesero').fill('99');
+    await expect(page.getByText('No hay una cuenta abierta con la orden o mesa «99».')).toBeVisible();
+
+    await page.locator('#buscar-cuenta-mesero').fill('#55');
+    await expect(cuenta).toBeVisible();
+
+    await cuenta.click();
+    await expect(page.getByText('1× Pollo Asado')).toBeVisible();
+  });
+
+  test('agrega ítems a una orden abierta elegida en la lista', async ({ page }) => {
     let cuerpoEnviado = null;
     await page.route('**/api/comandas/55/items', async (route) => {
       cuerpoEnviado = route.request().postDataJSON();
@@ -310,14 +345,14 @@ test.describe('POS - Comedor a la vista: órdenes abiertas y mesas', () => {
         body: JSON.stringify({
           status: 'ok',
           message: 'Ítems agregados a la orden #55.',
-          data: { id: 55, subtotal: '4.00' },
+          data: { id: 55, subtotal: '4.25' },
         }),
       });
     });
 
     await page.goto('/pos');
-    await page.locator('#numero-orden-destino').fill('55');
-    await page.getByTestId('agregar-a-orden').click();
+    await page.getByTestId('cuenta-55').click();
+    await page.getByTestId('agregar-a-orden-55').click();
     await expect(page.getByText('Agregar a orden #55').first()).toBeVisible();
 
     await page.getByRole('tab', { name: 'A la carta' }).click();
@@ -325,18 +360,10 @@ test.describe('POS - Comedor a la vista: órdenes abiertas y mesas', () => {
     await page.getByRole('button', { name: 'Agregar a orden #55' }).click();
 
     await expect(page.getByText('Agregado a la orden #55')).toBeVisible();
-    await expect(page.getByText('Nuevo total de la cuenta: $4.00')).toBeVisible();
+    await expect(page.getByText(/Nuevo total de la cuenta: \$4\.25/)).toBeVisible();
     expect(cuerpoEnviado.items).toEqual([
       { platillo_id: 22, cantidad: 1, observaciones: null, precio_esperado: 0.75 },
     ]);
-  });
-
-  test('el botón Agregar queda deshabilitado sin un número de orden válido', async ({ page }) => {
-    await page.goto('/pos');
-    await expect(page.getByTestId('agregar-a-orden')).toBeDisabled();
-
-    await page.locator('#numero-orden-destino').fill('abc');
-    await expect(page.getByTestId('agregar-a-orden')).toBeDisabled();
   });
 
   test('asigna mesa a una orden abierta, aunque la mesa esté ocupada', async ({ page }) => {
@@ -355,8 +382,8 @@ test.describe('POS - Comedor a la vista: órdenes abiertas y mesas', () => {
     });
 
     await page.goto('/pos');
-    await page.locator('#numero-orden-destino').fill('55');
-    await page.getByTestId('asignar-mesa-orden').click();
+    await page.getByTestId('cuenta-55').click();
+    await page.getByTestId('asignar-mesa-orden-55').click();
     await expect(page.getByText('Elige la mesa de la orden #55')).toBeVisible();
     await expect(page.getByText('¿Dónde comerá el cliente?')).toBeHidden();
 
@@ -367,7 +394,7 @@ test.describe('POS - Comedor a la vista: órdenes abiertas y mesas', () => {
     expect(cuerpoEnviado).toEqual({ mesa_id: 1 });
   });
 
-  test('registra en el mostrador sin mesa y envía mesa_id nulo', async ({ page }) => {
+  test('registra en el mostrador sin mesa y avisa qué anotar en el papel', async ({ page }) => {
     let cuerpoEnviado = null;
     await page.route('**/api/comandas', async (route) => {
       cuerpoEnviado = route.request().postDataJSON();
@@ -387,6 +414,7 @@ test.describe('POS - Comedor a la vista: órdenes abiertas y mesas', () => {
     await page.getByRole('button', { name: 'Registrar Orden' }).click();
 
     await expect(page.getByText('Comanda #77 registrada')).toBeVisible();
+    await expect(page.getByText('Anota en el papel: orden #77 · $0.75')).toBeVisible();
     expect(cuerpoEnviado.canal).toBe('mesa');
     expect(cuerpoEnviado.mesa_id).toBeNull();
   });
