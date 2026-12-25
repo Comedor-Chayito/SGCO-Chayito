@@ -1,7 +1,8 @@
 <script setup>
 /**
  * Componente Builder (Armador) de Platos para Comida a la Vista.
- * Permite seleccionar porciones rápidamente desde listas horizontales.
+ * Permite seleccionar porciones rápidamente desde listas horizontales, una por cada
+ * categoría de la sección "bandeja" (recibe solo platillos de esa sección).
  * 
  * @autor  Jeferson De La Cruz
  * @fecha  2026-09-18
@@ -10,7 +11,7 @@
 import { computed, markRaw } from 'vue';
 import { useCarritoStore } from '@/features/pos/stores/useCarritoStore.js';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
-import { Beef, Wheat, Salad, X } from '@lucide/vue';
+import { Beef, Wheat, Salad, UtensilsCrossed, X } from '@lucide/vue';
 import TarjetaPlatillo from '@/features/pos/components/TarjetaPlatillo.vue';
 
 const props = defineProps({
@@ -26,49 +27,38 @@ const totalPorciones = computed(() =>
   carrito.platoEnConstruccion.reduce((total, seleccion) => total + seleccion.cantidad, 0)
 );
 
-// Clasificación Mock para el Frontend (Hasta que la DB lo soporte)
-const clasificacion = computed(() => {
-  const proteinas = [];
-  const bases = [];
-  const guarniciones = [];
+// Ícono y ayuda de las categorías iniciales; una categoría creada por el admin usa el genérico
+const PRESENTACION_CATEGORIA = {
+  Proteína: { icono: markRaw(Beef), descripcion: 'Carnes y platos fuertes' },
+  Base: { icono: markRaw(Wheat), descripcion: 'Arroces, pastas y frijoles' },
+  Guarnición: { icono: markRaw(Salad), descripcion: 'Acompañamientos y extras' },
+};
+const PRESENTACION_GENERICA = {
+  icono: markRaw(UtensilsCrossed),
+  descripcion: 'Opciones de la bandeja',
+};
 
-  props.platillos.forEach(p => {
-    const n = p.nombre.toLowerCase();
-    if (n.includes('carne') || n.includes('pollo') || n.includes('res') || n.includes('cerdo') || n.includes('pescado') || n.includes('bistec') || n.includes('tortita')) {
-      proteinas.push(p);
-    } else if (n.includes('arroz') || n.includes('casamiento') || n.includes('frijol') || n.includes('espagueti')) {
-      bases.push(p);
-    } else {
-      guarniciones.push(p);
+// Un renglón por categoría de la sección "bandeja", en el orden definido en Configuración
+const categorias = computed(() => {
+  const grupos = new Map();
+
+  props.platillos.forEach((platillo) => {
+    const categoria = platillo.categoria;
+    if (!grupos.has(categoria.id)) {
+      grupos.set(categoria.id, {
+        id: categoria.id,
+        titulo: categoria.nombre,
+        orden: categoria.orden,
+        ...(PRESENTACION_CATEGORIA[categoria.nombre] ?? PRESENTACION_GENERICA),
+        platillos: [],
+      });
     }
+    grupos.get(categoria.id).platillos.push(platillo);
   });
 
-  return { proteinas, bases, guarniciones };
+  return [...grupos.values()]
+    .sort((a, b) => a.orden - b.orden || a.titulo.localeCompare(b.titulo));
 });
-
-const categorias = computed(() => [
-  {
-    id: 'proteinas',
-    titulo: 'Proteínas',
-    descripcion: 'Carnes y platos fuertes',
-    icono: markRaw(Beef),
-    platillos: clasificacion.value.proteinas,
-  },
-  {
-    id: 'bases',
-    titulo: 'Bases',
-    descripcion: 'Arroces, pastas y frijoles',
-    icono: markRaw(Wheat),
-    platillos: clasificacion.value.bases,
-  },
-  {
-    id: 'guarniciones',
-    titulo: 'Guarniciones',
-    descripcion: 'Acompañamientos y extras',
-    icono: markRaw(Salad),
-    platillos: clasificacion.value.guarniciones,
-  },
-].filter(categoria => categoria.platillos.length > 0));
 
 /**
  * Devuelve cuántas porciones de un platillo lleva la bandeja que se está armando.

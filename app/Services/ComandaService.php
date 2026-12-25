@@ -215,11 +215,12 @@ class ComandaService
     }
 
     /**
-     * Retorna todos los platillos marcados como disponibles en el menú del día.
+     * Retorna los platillos disponibles en el menú del día con su categoría, cuya sección
+     * ubica cada platillo en el POS (armar bandeja, a la carta o bebidas).
      *
-     * @autor  Jeferson De La Cruz
+     * @autor  manuelmv15
      *
-     * @fecha  2026-09-18
+     * @fecha  2026-12-25
      *
      * @módulo POS – RF-POS-001
      *
@@ -228,8 +229,9 @@ class ComandaService
     public function listarPlatillosDisponibles(): Collection
     {
         return Platillo::where('disponible', true)
+            ->with('categoria:id,nombre,seccion,orden')
             ->orderBy('nombre')
-            ->get(['id', 'nombre', 'descripcion', 'precio_unitario', 'disponible']);
+            ->get(['id', 'nombre', 'descripcion', 'precio_unitario', 'disponible', 'categoria_platillo_id']);
     }
 
     /**

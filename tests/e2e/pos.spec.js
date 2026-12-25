@@ -298,7 +298,30 @@ test.describe('POS - Comedor a la vista: órdenes abiertas y mesas', () => {
       id: 2, name: 'Mesero E2E', rol: 'mesero', roles: [{ name: 'mesero' }],
     })));
     await page.route('**/api/platillos', (route) => route.fulfill(responder([
-      { id: 22, nombre: 'Jugo de Naranja', descripcion: '', precio_unitario: '0.75', disponible: true },
+      {
+        id: 10,
+        nombre: 'Pollo Asado',
+        descripcion: '',
+        precio_unitario: '2.50',
+        disponible: true,
+        categoria: { id: 1, nombre: 'Proteína', seccion: 'bandeja', orden: 1 },
+      },
+      {
+        id: 30,
+        nombre: 'Sopa de res',
+        descripcion: '',
+        precio_unitario: '2.00',
+        disponible: true,
+        categoria: { id: 4, nombre: 'A la carta', seccion: 'carta', orden: 4 },
+      },
+      {
+        id: 22,
+        nombre: 'Jugo de Naranja',
+        descripcion: '',
+        precio_unitario: '0.75',
+        disponible: true,
+        categoria: { id: 5, nombre: 'Bebida', seccion: 'bebida', orden: 5 },
+      },
     ])));
     await page.route('**/api/mesas', (route) => route.fulfill(responder([
       { id: 1, numero: 1, capacidad: 4, estado: 'ocupada' },
@@ -363,8 +386,10 @@ test.describe('POS - Comedor a la vista: órdenes abiertas y mesas', () => {
     await page.getByTestId('agregar-a-orden-55').click();
     await expect(page.getByText('Agregar a orden #55').first()).toBeVisible();
 
-    await page.getByRole('tab', { name: 'A la carta' }).click();
-    await page.getByRole('tabpanel').getByRole('button', { name: /^Agregar / }).first().click();
+    // Desde una orden abierta el menú abre en Bebidas: lo usual es la bebida pedida en la mesa
+    await expect(page.getByRole('tab', { name: 'Bebidas' }))
+      .toHaveAttribute('data-state', 'active');
+    await page.getByRole('tabpanel').getByRole('button', { name: /^Agregar Jugo/ }).click();
     await page.getByRole('button', { name: 'Agregar a orden #55' }).click();
 
     await expect(page.getByText('Agregado a la orden #55')).toBeVisible();
@@ -426,5 +451,24 @@ test.describe('POS - Comedor a la vista: órdenes abiertas y mesas', () => {
     await expect(page.getByText('Anota en el papel: orden #77 · $0.75')).toBeVisible();
     expect(cuerpoEnviado.canal).toBe('mesa');
     expect(cuerpoEnviado.mesa_id).toBeNull();
+  });
+
+  test('el menú reparte los platillos por la sección de su categoría', async ({ page }) => {
+    await page.goto('/pos');
+    await page.getByTestId('continuar-sin-mesa').click();
+
+    // Armar bandeja: un renglón por categoría de la sección "bandeja"
+    const bandeja = page.getByRole('tabpanel');
+    await expect(bandeja.getByRole('heading', { name: 'Proteína' })).toBeVisible();
+    await expect(bandeja).toContainText('Pollo Asado');
+    await expect(bandeja).not.toContainText('Jugo de Naranja');
+
+    await page.getByRole('tab', { name: 'A la carta' }).click();
+    await expect(page.getByRole('tabpanel')).toContainText('Sopa de res');
+    await expect(page.getByRole('tabpanel')).not.toContainText('Jugo de Naranja');
+
+    await page.getByRole('tab', { name: 'Bebidas' }).click();
+    await expect(page.getByRole('tabpanel')).toContainText('Jugo de Naranja');
+    await expect(page.getByRole('tabpanel')).not.toContainText('Pollo Asado');
   });
 });

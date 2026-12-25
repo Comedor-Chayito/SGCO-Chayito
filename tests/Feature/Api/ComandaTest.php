@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api;
 
+use App\Models\CategoriaPlatillo;
 use App\Models\Comanda;
 use App\Models\Mesa;
 use App\Models\Platillo;
@@ -490,6 +491,32 @@ class ComandaTest extends TestCase
             ])
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $comanda->id);
+    }
+
+    /**
+     * Valida que el menú del POS trae la categoría y su sección para ubicar cada platillo.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo POS – RF-POS-001
+     *
+     * @return void
+     */
+    public function test_menu_del_pos_incluye_categoria_y_seccion(): void
+    {
+        $bebida = CategoriaPlatillo::where('nombre', 'Bebida')->firstOrFail();
+        $this->platilloA->update(['categoria_platillo_id' => $bebida->id]);
+
+        $response = $this->getJson('/api/platillos')->assertOk();
+
+        $platillo = collect($response->json('data'))->firstWhere('id', $this->platilloA->id);
+        $this->assertSame('Bebida', $platillo['categoria']['nombre']);
+        $this->assertSame('bebida', $platillo['categoria']['seccion']);
+
+        $sinCategoria = collect($response->json('data'))->firstWhere('id', $this->platilloB->id);
+        $this->assertNull($sinCategoria['categoria']);
     }
 
     /**
