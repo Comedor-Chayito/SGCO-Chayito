@@ -57,6 +57,16 @@ class ActualizarPlatilloRequest extends FormRequest
             ],
             'descripcion' => ['nullable', 'string', 'max:1000'],
             'precio_unitario' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:99999999.99'],
+            // Opcional: si no viene se conserva. Se admite la actual aunque esté desactivada
+            'categoria_platillo_id' => [
+                'sometimes',
+                'integer',
+                Rule::exists('categorias_platillo', 'id')->where(function ($consulta) {
+                    $consulta->where(fn ($activaOActual) => $activaOActual
+                        ->where('activa', true)
+                        ->orWhere('id', $this->route('platillo')?->categoria_platillo_id ?? 0));
+                }),
+            ],
             'disponible' => ['prohibited'],
         ];
     }
@@ -84,6 +94,7 @@ class ActualizarPlatilloRequest extends FormRequest
             'precio_unitario.decimal' => 'El precio unitario admite como máximo 2 decimales.',
             'precio_unitario.gt' => 'El precio unitario debe ser mayor que cero.',
             'precio_unitario.max' => 'El precio unitario no puede superar 99,999,999.99.',
+            'categoria_platillo_id.exists' => 'La categoría elegida no existe o está desactivada.',
             'disponible.prohibited' => 'La disponibilidad se cambia desde el endpoint de disponibilidad.',
         ];
     }

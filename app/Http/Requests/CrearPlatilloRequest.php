@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 /**
  * Valida los datos de entrada para crear un platillo del menú.
@@ -50,6 +51,12 @@ class CrearPlatilloRequest extends FormRequest
             'nombre' => ['required', 'string', 'max:100', 'unique:platillos,nombre'],
             'descripcion' => ['nullable', 'string', 'max:1000'],
             'precio_unitario' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:99999999.99'],
+            // La categoría ubica al platillo en el POS: bandeja, a la carta o bebidas
+            'categoria_platillo_id' => [
+                'required',
+                'integer',
+                Rule::exists('categorias_platillo', 'id')->where('activa', true),
+            ],
             'disponible' => ['sometimes', 'boolean'],
         ];
     }
@@ -77,6 +84,8 @@ class CrearPlatilloRequest extends FormRequest
             'precio_unitario.decimal' => 'El precio unitario admite como máximo 2 decimales.',
             'precio_unitario.gt' => 'El precio unitario debe ser mayor que cero.',
             'precio_unitario.max' => 'El precio unitario no puede superar 99,999,999.99.',
+            'categoria_platillo_id.required' => 'Elige la categoría del platillo.',
+            'categoria_platillo_id.exists' => 'La categoría elegida no existe o está desactivada.',
             'disponible.boolean' => 'La disponibilidad debe ser verdadero o falso.',
         ];
     }

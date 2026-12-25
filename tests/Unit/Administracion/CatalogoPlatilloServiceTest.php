@@ -3,6 +3,7 @@
 namespace Tests\Unit\Administracion;
 
 use App\Models\Auditoria;
+use App\Models\CategoriaPlatillo;
 use App\Models\Comanda;
 use App\Models\Insumo;
 use App\Models\Platillo;
@@ -103,7 +104,7 @@ class CatalogoPlatilloServiceTest extends TestCase
     #[DataProvider('casosCajaNegra')]
     public function test_caja_negra_crea_platillo(array $datos, array $esperado): void
     {
-        $platillo = $this->servicio->crear($datos);
+        $platillo = $this->servicio->crear($datos + ['categoria_platillo_id' => CategoriaPlatillo::value('id')]);
 
         $this->assertSame(
             $esperado,

@@ -1,7 +1,8 @@
 <script setup>
 /**
  * Pestaña de platillos y precios del panel de configuración: listar, buscar, crear,
- * editar precio, sacar o meter del menú del día y eliminar los que no tienen historial.
+ * editar precio y categoría, sacar o meter del menú del día y eliminar los que no tienen
+ * historial. La categoría decide dónde aparece el platillo en el POS.
  *
  * @autor  manuelmv15
  * @fecha  2026-11-18
@@ -15,6 +16,7 @@ import { Input } from '@/components/ui/input';
 import ModalCatalogo from './ModalCatalogo.vue';
 import {
   obtenerPlatillos,
+  obtenerCategoriasPlatillo,
   crearPlatillo,
   actualizarPlatillo,
   cambiarDisponibilidadPlatillo,
@@ -24,13 +26,25 @@ import {
 } from '../services/catalogoService.js';
 
 const platillos = ref([]);
+const categorias = ref([]);
 const cargando = ref(true);
 const procesando = ref(false);
 const busqueda = ref('');
 const modalFormulario = ref(false);
 const platilloPorEliminar = ref(null);
 const errores = ref({});
-const formulario = reactive({ id: null, nombre: '', descripcion: '', precio_unitario: '' });
+const formulario = reactive({
+  id: null,
+  nombre: '',
+  descripcion: '',
+  precio_unitario: '',
+  categoria_platillo_id: '',
+});
+
+// Al editar se ofrece también la categoría actual aunque esté inactiva, para no perderla
+const categoriasElegibles = computed(() => categorias.value.filter(
+  (categoria) => categoria.activa || categoria.id === formulario.categoria_platillo_id
+));
 
 const platillosFiltrados = computed(() => {
   const texto = busqueda.value.trim().toLowerCase();
@@ -55,7 +69,10 @@ async function cargar() {
   cargando.value = true;
 
   try {
-    platillos.value = await obtenerPlatillos();
+    [platillos.value, categorias.value] = await Promise.all([
+      obtenerPlatillos(),
+      obtenerCategoriasPlatillo(),
+    ]);
   } catch (error) {
     toast.error(interpretarError(error, 'No se pudieron cargar los platillos.').mensaje);
   } finally {
@@ -78,6 +95,7 @@ function abrirFormulario(platillo = null) {
   formulario.nombre = platillo?.nombre ?? '';
   formulario.descripcion = platillo?.descripcion ?? '';
   formulario.precio_unitario = platillo?.precio_unitario ?? '';
+  formulario.categoria_platillo_id = platillo?.categoria_platillo_id ?? '';
   errores.value = {};
   modalFormulario.value = true;
 }
@@ -101,6 +119,7 @@ async function guardar() {
       nombre: formulario.nombre,
       descripcion: formulario.descripcion || null,
       precio_unitario: formulario.precio_unitario,
+      categoria_platillo_id: formulario.categoria_platillo_id || null,
     };
     const respuesta = formulario.id
       ? await actualizarPlatillo(formulario.id, datos)
@@ -209,6 +228,7 @@ async function confirmarEliminacion() {
         >
           <tr>
             <th class="px-6 py-3">Platillo</th>
+            <th class="px-6 py-3">Categoría</th>
             <th class="px-6 py-3 text-right">Precio</th>
             <th class="px-6 py-3">Menú del día</th>
             <th class="px-6 py-3 text-right">Acciones</th>
@@ -221,6 +241,9 @@ async function confirmarEliminacion() {
               <p v-if="platillo.descripcion" class="text-xs text-[#6B6B6B]">
                 {{ platillo.descripcion }}
               </p>
+            </td>
+            <td class="px-6 py-3 text-[#3D3D3D]">
+              {{ platillo.categoria?.nombre ?? 'Sin categoría' }}
             </td>
             <td class="px-6 py-3 text-right font-semibold tabular-nums text-[#111111]">
               {{ formatearPrecio(platillo.precio_unitario) }}
@@ -302,6 +325,34 @@ async function confirmarEliminacion() {
           />
           <p v-if="errores.descripcion" class="mt-1 text-xs text-[#C62828]">
             {{ errores.descripcion }}
+          </p>
+        </div>
+        <div>
+          <label
+            for="platillo-categoria"
+            class="mb-1 block text-xs font-semibold uppercase text-[#3D3D3D]"
+          >
+            Categoría
+          </label>
+          <select
+            id="platillo-categoria"
+            v-model="formulario.categoria_platillo_id"
+            class="h-10 w-full px-3
+              rounded-xl border border-[#E5E0DB] bg-white
+              text-sm text-[#111111]"
+            :aria-invalid="Boolean(errores.categoria_platillo_id)"
+          >
+            <option value="" disabled>Elige una categoría</option>
+            <option
+              v-for="categoria in categoriasElegibles"
+              :key="categoria.id"
+              :value="categoria.id"
+            >
+              {{ categoria.nombre }}{{ categoria.activa ? '' : ' (inactiva)' }}
+            </option>
+          </select>
+          <p v-if="errores.categoria_platillo_id" class="mt-1 text-xs text-[#C62828]">
+            {{ errores.categoria_platillo_id }}
           </p>
         </div>
         <div>

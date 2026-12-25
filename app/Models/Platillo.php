@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Platillo extends Model
@@ -11,6 +12,7 @@ class Platillo extends Model
         'nombre',
         'descripcion',
         'precio_unitario',
+        'categoria_platillo_id',
         'disponible',
     ];
 
@@ -49,5 +51,21 @@ class Platillo extends Model
     public function recetas(): HasMany
     {
         return $this->hasMany(Receta::class);
+    }
+
+    /**
+     * Categoría del platillo; su sección decide dónde aparece en el POS.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo Administración – US-ADM-03
+     *
+     * @return BelongsTo<CategoriaPlatillo, $this>
+     */
+    public function categoria(): BelongsTo
+    {
+        return $this->belongsTo(CategoriaPlatillo::class, 'categoria_platillo_id');
     }
 }

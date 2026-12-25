@@ -2,7 +2,7 @@
 /**
  * Vista central de Configuración de catálogos del sistema.
  * Integra las pestañas de administración para: Platillos y Precios (menú del día),
- * Mesas y Subcategorías de egreso.
+ * Categorías de platillo, Mesas y Subcategorías de egreso.
  *
  * @autor  kristiankovic
  * @fecha  2026-11-17
@@ -14,10 +14,12 @@ import {
   UtensilsCrossed,
   Grid2X2,
   Tags,
+  LayoutList,
 } from '@lucide/vue';
 import { Toaster } from 'vue-sonner';
 import EncabezadoOperacion from '@/shared/components/EncabezadoOperacion.vue';
 import TablaPlatillos from '@/features/admin/components/TablaPlatillos.vue';
+import TablaCategoriasPlatillo from '@/features/admin/components/TablaCategoriasPlatillo.vue';
 import TablaMesas from '@/features/admin/components/TablaMesas.vue';
 import TablaSubcategorias from '@/features/admin/components/TablaSubcategorias.vue';
 
@@ -29,6 +31,12 @@ const PESTANAS = [
     etiqueta: 'Platillos y Precios',
     descripcion: 'Gestión de menú del día, precios base y disponibilidad en POS',
     icono: UtensilsCrossed,
+  },
+  {
+    id: 'categorias',
+    etiqueta: 'Categorías de platillo',
+    descripcion: 'Dónde aparece cada platillo en el POS: bandeja, a la carta o bebidas',
+    icono: LayoutList,
   },
   {
     id: 'mesas',
@@ -51,7 +59,7 @@ const PESTANAS = [
 
     <EncabezadoOperacion
       titulo="Configuración de catálogos"
-      subtitulo="Gestión de platillos, precios, menú del día, mesas y subcategorías"
+      subtitulo="Gestión de platillos, categorías, precios, menú del día, mesas y subcategorías"
       :icono="SlidersHorizontal"
     />
 
@@ -82,6 +90,11 @@ const PESTANAS = [
         <!-- Pestaña: Platillos y Precios -->
         <section v-if="pestanaActiva === 'platillos'" id="panel-catalogo-platillos">
           <TablaPlatillos />
+        </section>
+
+        <!-- Pestaña: Categorías de platillo -->
+        <section v-else-if="pestanaActiva === 'categorias'" id="panel-catalogo-categorias">
+          <TablaCategoriasPlatillo />
         </section>
 
         <!-- Pestaña: Mesas -->

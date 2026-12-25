@@ -221,6 +221,66 @@ export async function alternarSubcategoria(id) {
 }
 
 /**
+ * Lista todas las categorías de platillo, activas e inactivas, en el orden del POS.
+ *
+ * @autor  manuelmv15
+ * @fecha  2026-12-25
+ * @módulo Admin – US-ADM-03
+ *
+ * @returns {Promise<Array>} Categorías con id, nombre, seccion, orden, activa y platillos_count.
+ */
+export async function obtenerCategoriasPlatillo() {
+  const respuesta = await api.get('/categorias-platillo');
+  return respuesta.data.data;
+}
+
+/**
+ * Registra una categoría de platillo nueva.
+ *
+ * @autor  manuelmv15
+ * @fecha  2026-12-25
+ * @módulo Admin – US-ADM-03
+ *
+ * @param   {object} datos { nombre, seccion, orden? }
+ * @returns {Promise<object>} Respuesta { message, data } del backend.
+ */
+export async function crearCategoriaPlatillo(datos) {
+  const respuesta = await api.post('/categorias-platillo', datos);
+  return respuesta.data;
+}
+
+/**
+ * Edita nombre, sección u orden de una categoría de platillo.
+ *
+ * @autor  manuelmv15
+ * @fecha  2026-12-25
+ * @módulo Admin – US-ADM-03
+ *
+ * @param   {number} id    Identificador de la categoría.
+ * @param   {object} datos { nombre, seccion, orden }
+ * @returns {Promise<object>} Respuesta { message, data } del backend.
+ */
+export async function actualizarCategoriaPlatillo(id, datos) {
+  const respuesta = await api.put(`/categorias-platillo/${id}`, datos);
+  return respuesta.data;
+}
+
+/**
+ * Activa o desactiva una categoría de platillo.
+ *
+ * @autor  manuelmv15
+ * @fecha  2026-12-25
+ * @módulo Admin – US-ADM-03
+ *
+ * @param   {number} id Identificador de la categoría.
+ * @returns {Promise<object>} Respuesta { message, data } del backend.
+ */
+export async function alternarCategoriaPlatillo(id) {
+  const respuesta = await api.patch(`/categorias-platillo/${id}/toggle-activo`);
+  return respuesta.data;
+}
+
+/**
  * Extrae de un error de Axios los mensajes por campo y el mensaje general,
  * para mostrarlos debajo de cada input y en el aviso.
  *

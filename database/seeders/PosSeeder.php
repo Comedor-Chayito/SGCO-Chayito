@@ -2,12 +2,25 @@
 
 namespace Database\Seeders;
 
+use App\Models\CategoriaPlatillo;
 use App\Models\Mesa;
 use App\Models\Platillo;
 use Illuminate\Database\Seeder;
 
 class PosSeeder extends Seeder
 {
+    /** Categoría de cada platillo de prueba; las categorías las crea su migración. */
+    private const PLATILLOS_POR_CATEGORIA = [
+        'Proteína' => ['Pollo Asado', 'Carne Guisada', 'Pescado Frito', 'Tortitas de Carne', 'Pollo Encebollado'],
+        'Base' => ['Arroz Blanco', 'Arroz Negrito', 'Casamiento', 'Frijol Molido', 'Espagueti con Queso'],
+        'Guarnición' => [
+            'Ensalada Fresca', 'Ensalada de Codos', 'Verduras Cocidas', 'Cuajada', 'Queso Fresco',
+            'Aguacate', 'Tortillas (x3)',
+        ],
+        'A la carta' => ['Pupusas de queso', 'Pupusas de frijol', 'Sopa de res', 'Sopa de Gallina'],
+        'Bebida' => ['Refresco Natural', 'Jugo de Naranja', 'Soda Lata'],
+    ];
+
     /**
      * Inserta datos de prueba para el módulo POS:
      * 10 mesas del comedor y 8 platillos del menú diario típico.
@@ -68,8 +81,19 @@ class PosSeeder extends Seeder
             ['nombre' => 'Soda Lata',                'descripcion' => 'Bebida carbonatada en lata',          'precio_unitario' => 0.75, 'disponible' => true],
         ];
 
+        $idsCategoria = CategoriaPlatillo::pluck('id', 'nombre');
+        $categoriaDe = [];
+        foreach (self::PLATILLOS_POR_CATEGORIA as $categoria => $nombres) {
+            foreach ($nombres as $nombre) {
+                $categoriaDe[$nombre] = $idsCategoria[$categoria] ?? null;
+            }
+        }
+
         foreach ($platillos as $platillo) {
-            Platillo::firstOrCreate(['nombre' => $platillo['nombre']], $platillo);
+            Platillo::firstOrCreate(
+                ['nombre' => $platillo['nombre']],
+                $platillo + ['categoria_platillo_id' => $categoriaDe[$platillo['nombre']] ?? null],
+            );
         }
     }
 }

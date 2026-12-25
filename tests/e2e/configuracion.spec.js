@@ -3,7 +3,7 @@ import { iniciarSesion, sufijoUnico } from './apoyo/sesion.js';
 
 /**
  * Pruebas E2E del panel de configuración contra el servidor de pruebas: catálogos de
- * platillos, mesas y subcategorías de egreso. Crea una subcategoría real con nombre único.
+ * platillos, categorías de platillo, mesas y subcategorías de egreso. Crea una subcategoría real con nombre único.
  *
  * @autor  Cristian Alexis Ventura Ventura
  * @fecha  2026-11-29
@@ -22,6 +22,25 @@ test.describe('Configuración - catálogos', () => {
 
     await expect(panel).toBeVisible();
     await expect(panel).toContainText('Pollo Asado');
+  });
+
+  test('muestra las categorías de platillo con su sección del POS', async ({ page }) => {
+    await page.getByRole('button', { name: /^Categorías de platillo/ }).click();
+    const panel = page.locator('#panel-catalogo-categorias');
+
+    await expect(panel).toBeVisible();
+    await expect(panel.getByRole('row', { name: /Bebida.*Bebidas/ })).toBeVisible();
+    await expect(panel.getByRole('row', { name: /Proteína.*Armar bandeja/ })).toBeVisible();
+  });
+
+  test('el formulario de platillo pide la categoría y la muestra en la tabla', async ({ page }) => {
+    const panel = page.locator('#panel-catalogo-platillos');
+    await expect(panel.getByRole('row', { name: /Refresco Natural/ })).toContainText('Bebida');
+
+    await panel.getByRole('button', { name: 'Nuevo platillo' }).click();
+    const categoria = page.locator('#platillo-categoria');
+    await expect(categoria).toHaveValue('');
+    await expect(categoria.locator('option', { hasText: 'Bebida' })).toHaveCount(1);
   });
 
   test('muestra el catálogo de mesas', async ({ page }) => {

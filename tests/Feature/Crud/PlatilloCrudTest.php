@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Crud;
 
+use App\Models\CategoriaPlatillo;
 use App\Models\Platillo;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -83,6 +84,8 @@ class PlatilloCrudTest extends CrudTestCase
     #[DataProvider('capturas')]
     public function test_captura_registra_platillo(array $datos): void
     {
+        $datos['categoria_platillo_id'] = CategoriaPlatillo::value('id');
+
         $this->assertContratoOk($this->postJson('/api/platillos', $datos), 201);
 
         $this->assertDatabaseHas('platillos', [
