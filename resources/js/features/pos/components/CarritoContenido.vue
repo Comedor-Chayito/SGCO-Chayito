@@ -88,7 +88,9 @@ function onConfirmar() {
       </div>
 
       <div class="flex justify-between items-center mb-4">
-        <span class="text-sm font-bold text-zinc-600 uppercase tracking-wider">Total</span>
+        <span class="text-sm font-bold text-zinc-600 uppercase tracking-wider">
+          {{ carrito.comandaDestinoId ? 'Total a agregar' : 'Total' }}
+        </span>
         <span class="text-2xl font-black text-[#F26A21]">{{ carrito.subtotalFormateado }}</span>
       </div>
 
@@ -105,6 +107,9 @@ function onConfirmar() {
         <span v-if="carrito.cargando" class="flex items-center gap-2">
           <span class="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
           Registrando...
+        </span>
+        <span v-else-if="carrito.comandaDestinoId">
+          Agregar a orden #{{ carrito.comandaDestinoId }}
         </span>
         <span v-else>Registrar Orden</span>
       </Button>

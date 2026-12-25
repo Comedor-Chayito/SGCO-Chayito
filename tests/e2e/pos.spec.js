@@ -82,6 +82,7 @@ test.describe('POS - Wizard de toma de pedidos', () => {
 
     await expect(page.getByText('Comanda #321 registrada')).toBeVisible();
   });
+
 });
 
 test.describe('POS - Regresiones responsive de acciones', () => {
@@ -271,5 +272,70 @@ test.describe('POS - Cambios del catálogo con la pantalla abierta (US-ADM-03)',
 
     await expect(page.getByText('Comanda #321 registrada')).toBeVisible();
     expect(estado.solicitudesComanda[1].items[0].precio_esperado).toBe(4.75);
+  });
+});
+
+test.describe('POS - Agregar a orden abierta (comedor a la vista)', () => {
+  test.beforeEach(async ({ page }) => {
+    // Sesión de mesero simulada: el guard del router exige token y rol para entrar al POS
+    await page.addInitScript(() => {
+      localStorage.setItem('sgco_token', 'token-e2e-pos');
+      localStorage.setItem('sgco_usuario', JSON.stringify({ id: 2, name: 'Mesero E2E', rol: 'mesero' }));
+    });
+
+    const responder = (data) => ({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ status: 'ok', message: '', data }),
+    });
+
+    await page.route('**/api/auth/usuario', (route) => route.fulfill(responder({
+      id: 2, name: 'Mesero E2E', rol: 'mesero', roles: [{ name: 'mesero' }],
+    })));
+    await page.route('**/api/platillos', (route) => route.fulfill(responder([
+      { id: 22, nombre: 'Jugo de Naranja', descripcion: '', precio_unitario: '0.75', disponible: true },
+    ])));
+    await page.route('**/api/mesas', (route) => route.fulfill(responder([
+      { id: 1, numero: 1, capacidad: 4, estado: 'ocupada' },
+    ])));
+  });
+
+  test('agrega ítems a una orden abierta sin escribir en el backend', async ({ page }) => {
+    let cuerpoEnviado = null;
+    await page.route('**/api/comandas/55/items', async (route) => {
+      cuerpoEnviado = route.request().postDataJSON();
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          status: 'ok',
+          message: 'Ítems agregados a la orden #55.',
+          data: { id: 55, subtotal: '4.00' },
+        }),
+      });
+    });
+
+    await page.goto('/pos');
+    await page.locator('#numero-orden-destino').fill('55');
+    await page.getByTestId('agregar-a-orden').click();
+    await expect(page.getByText('Agregar a orden #55').first()).toBeVisible();
+
+    await page.getByRole('tab', { name: 'A la carta' }).click();
+    await page.getByRole('tabpanel').getByRole('button', { name: /^Agregar / }).first().click();
+    await page.getByRole('button', { name: 'Agregar a orden #55' }).click();
+
+    await expect(page.getByText('Agregado a la orden #55')).toBeVisible();
+    await expect(page.getByText('Nuevo total de la cuenta: $4.00')).toBeVisible();
+    expect(cuerpoEnviado.items).toEqual([
+      { platillo_id: 22, cantidad: 1, observaciones: null, precio_esperado: 0.75 },
+    ]);
+  });
+
+  test('el botón Agregar queda deshabilitado sin un número de orden válido', async ({ page }) => {
+    await page.goto('/pos');
+    await expect(page.getByTestId('agregar-a-orden')).toBeDisabled();
+
+    await page.locator('#numero-orden-destino').fill('abc');
+    await expect(page.getByTestId('agregar-a-orden')).toBeDisabled();
   });
 });

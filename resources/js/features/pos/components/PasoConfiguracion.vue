@@ -11,8 +11,8 @@
 import { useCarritoStore } from '@/features/pos/stores/useCarritoStore.js';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Store, ShoppingBag, MessageCircle } from '@lucide/vue';
-import { markRaw } from 'vue';
+import { Store, ShoppingBag, MessageCircle, PlusCircle } from '@lucide/vue';
+import { computed, markRaw, ref } from 'vue';
 import EncabezadoOperacion from '@/shared/components/EncabezadoOperacion.vue';
 
 const props = defineProps({
@@ -41,6 +41,7 @@ const CANALES = [
  * @returns {void}
  */
 function seleccionarCanal(valor) {
+  carrito.comandaDestinoId = null;
   carrito.canal = valor;
   if (valor !== 'mesa') {
     carrito.mesaId = null;
@@ -59,8 +60,30 @@ function seleccionarCanal(valor) {
  * @returns {void}
  */
 function seleccionarMesa(id) {
+  carrito.comandaDestinoId = null;
   carrito.mesaId = id;
   carrito.pasoActual = 2; // Avanza automático
+}
+
+// Número de la orden abierta a la que el mesero quiere sumar ítems (ej. la bebida en la mesa)
+const numeroOrdenDestino = ref('');
+
+const ordenDestinoValida = computed(() => /^\d+$/.test(numeroOrdenDestino.value.trim()));
+
+/**
+ * Pasa al menú para sumar ítems a una orden abierta en vez de registrar una nueva.
+ * Si la orden no existe o ya se cobró, el servidor lo rechaza al confirmar.
+ *
+ * @autor  manuelmv15
+ * @fecha  2026-12-25
+ * @módulo POS – RF-POS-001
+ *
+ * @returns {void}
+ */
+function agregarAOrdenAbierta() {
+  if (!ordenDestinoValida.value) return;
+  carrito.comandaDestinoId = Number(numeroOrdenDestino.value.trim());
+  carrito.pasoActual = 2;
 }
 
 </script>
@@ -74,6 +97,45 @@ function seleccionarMesa(id) {
     />
 
     <div class="mx-auto w-full max-w-4xl space-y-8 p-4 md:p-6">
+
+    <!-- Agregar a una orden abierta: la bebida que se pide ya sentado en la mesa -->
+    <section
+      id="seccion-agregar-orden"
+      class="rounded-2xl border border-[#E5E0DB] bg-white p-4 shadow-xs"
+    >
+      <h2 class="mb-1 text-lg font-extrabold tracking-tight text-zinc-900">
+        ¿Ya tiene orden?
+      </h2>
+      <p class="mb-3 text-sm text-[#6B6B6B]">
+        Escribe el número de orden para agregarle bebidas u otros platillos.
+      </p>
+      <form class="flex gap-2" @submit.prevent="agregarAOrdenAbierta">
+        <label for="numero-orden-destino" class="sr-only">Número de orden abierta</label>
+        <input
+          id="numero-orden-destino"
+          v-model="numeroOrdenDestino"
+          type="text"
+          inputmode="numeric"
+          pattern="[0-9]*"
+          placeholder="N.º de orden"
+          class="min-h-[44px] w-full min-w-0 flex-1 px-4
+            rounded-xl border border-[#E5E0DB] bg-white
+            text-base font-semibold text-[#3D3D3D]
+            focus:outline-none focus:ring-2 focus:ring-[#F26A21]/30 focus:border-[#F26A21]"
+        />
+        <Button
+          type="submit"
+          data-testid="agregar-a-orden"
+          class="min-h-[44px] shrink-0 gap-2 px-4
+            rounded-xl bg-[#F26A21] hover:bg-[#e05e1c]
+            font-bold text-white"
+          :disabled="!ordenDestinoValida"
+        >
+          <PlusCircle class="size-5" :stroke-width="2.25" />
+          Agregar
+        </Button>
+      </form>
+    </section>
 
     <!-- Sección de Canales -->
     <section>

@@ -150,9 +150,17 @@ async function confirmarComanda() {
       return;
     }
 
+    // Se lee antes de enviar: al terminar con éxito el carrito se limpia
+    const esAgregado = carrito.comandaDestinoId !== null;
     const comanda = await carrito.enviarComanda();
 
-    if (comanda) {
+    if (comanda && esAgregado) {
+      sheetAbierto.value = false;
+      toast.success(`Agregado a la orden #${comanda.id}`, {
+        description: `Nuevo total de la cuenta: $${Number(comanda.subtotal).toFixed(2)}`,
+        duration: 6000,
+      });
+    } else if (comanda) {
       sheetAbierto.value = false; // Cierra el sheet si estaba abierto en móvil
       toast.success(`Comanda #${comanda.id} registrada`, {
         description: 'La orden ya está en la cola de cocina.',
@@ -261,7 +269,11 @@ function agregarPlatoAlTicket() {
                   Registrando...
                 </span>
                 <template v-else>
-                  <span class="truncate">Registrar orden</span>
+                  <span class="truncate">
+                    {{ carrito.comandaDestinoId
+                      ? `Agregar a orden #${carrito.comandaDestinoId}`
+                      : 'Registrar orden' }}
+                  </span>
                   <span class="ml-1 shrink-0 border-l border-white/25 pl-3 tabular-nums">
                     {{ carrito.subtotalFormateado }}
                   </span>

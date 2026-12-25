@@ -86,6 +86,64 @@ class ComandaService
     }
 
     /**
+     * Suma ítems a una cuenta abierta (ej. la bebida que el cliente pide ya sentado en la mesa)
+     * y recalcula el subtotal con los precios guardados en cada detalle.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo POS – RF-POS-001
+     *
+     * @param  Comanda  $comanda  Cuenta a la que se agregan los ítems.
+     * @param  array<int, array{platillo_id: int, cantidad: int}>  $items  Ítems validados.
+     * @return Comanda La comanda con todos sus detalles y el subtotal actualizado.
+     *
+     * @throws ValidationException Si la caja del día está cerrada o la cuenta ya no está abierta.
+     * @throws \Throwable Si falla la transacción de base de datos.
+     */
+    public function agregarItems(Comanda $comanda, array $items): Comanda
+    {
+        $this->estadoCajaService->asegurarNoCerrada();
+
+        return DB::transaction(function () use ($comanda, $items) {
+            // Bloquea la cuenta: un cobro simultáneo espera, o este agregado ve la cuenta ya pagada
+            $comanda = Comanda::query()->lockForUpdate()->findOrFail($comanda->id);
+
+            if (! in_array($comanda->estado, Comanda::ESTADOS_ABIERTOS, true)) {
+                throw ValidationException::withMessages([
+                    'comanda' => "La orden #{$comanda->id} ya fue cobrada o cancelada; registra una orden nueva.",
+                ]);
+            }
+
+            $platillos = $this->bloquearPlatillosDisponibles($items);
+
+            foreach ($items as $item) {
+                $platillo = $platillos[$item['platillo_id']];
+
+                $comanda->detalles()->create([
+                    'platillo_id' => $platillo->id,
+                    'cantidad' => $item['cantidad'],
+                    'precio_unitario' => $platillo->precio_unitario,
+                    'observaciones' => $item['observaciones'] ?? null,
+                ]);
+            }
+
+            $subtotal = round((float) $comanda->detalles()->sum(DB::raw('cantidad * precio_unitario')), 2);
+
+            if ($subtotal > self::MONTO_MAXIMO_COMANDA) {
+                throw ValidationException::withMessages([
+                    'items' => 'El total de la comanda supera el monto máximo permitido (99,999,999.99).',
+                ]);
+            }
+
+            $comanda->update(['subtotal' => $subtotal]);
+
+            return $comanda->load('detalles.platillo', 'mesa');
+        });
+    }
+
+    /**
      * Retorna todos los platillos marcados como disponibles en el menú del día.
      *
      * @autor  Jeferson De La Cruz

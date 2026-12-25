@@ -1,6 +1,9 @@
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
-import { registrarComanda } from '@/features/pos/services/posService.js';
+import { agregarItemsComanda, registrarComanda } from '@/features/pos/services/posService.js';
+
+// Largo máximo de la observación de un ítem que acepta el backend
+const MAX_OBSERVACION_ITEM = 200;
 
 /**
  * Store Pinia del carrito de la comanda activa en el POS.
@@ -23,6 +26,9 @@ export const useCarritoStore = defineStore('carrito', () => {
   // Flujo del POS
   const pasoActual = ref(1); // 1 = Configuración, 2 = Menú
   const platoEnConstruccion = ref([]); // Para el Armador de Bandejas
+
+  // Cuenta abierta a la que se suman los ítems; null = se registra una comanda nueva
+  const comandaDestinoId = ref(null);
 
 
   // Getters
@@ -210,6 +216,7 @@ export const useCarritoStore = defineStore('carrito', () => {
     error.value        = null;
     pasoActual.value   = 1;
     platoEnConstruccion.value = [];
+    comandaDestinoId.value = null;
   }
 
   /**
@@ -290,13 +297,14 @@ export const useCarritoStore = defineStore('carrito', () => {
   }
 
   /**
-   * Arma el payload del ticket y registra la comanda en el servidor.
+   * Arma el payload del ticket y lo envía: registra una comanda nueva o, si hay una
+   * orden destino, suma los ítems a esa cuenta abierta (ej. la bebida pedida en la mesa).
    *
-   * @autor  alexis
-   * @fecha  2026-09-18
+   * @autor  manuelmv15
+   * @fecha  2026-12-25
    * @módulo POS – RF-POS-001
    *
-   * @returns {Promise<Object|null>} Comanda creada; null si el servidor la rechazó.
+   * @returns {Promise<Object|null>} Comanda creada o actualizada; null si el servidor la rechazó.
    */
   async function enviarComanda() {
     cargando.value = true;
@@ -335,15 +343,25 @@ export const useCarritoStore = defineStore('carrito', () => {
     });
 
     const obsUnicas = [...new Set(listaObservaciones)];
+    const textoObservaciones = obsUnicas.length > 0 ? obsUnicas.join(' · ') : null;
 
-    const payload = {
-      canal:         canal.value,
-      mesa_id:       canal.value === 'mesa' ? mesaId.value : null,
-      observaciones: obsUnicas.length > 0 ? obsUnicas.join(' · ') : null,
-      items:         payloadDetalles,
-    };
+    let peticion;
+    if (comandaDestinoId.value) {
+      // Una cuenta ya registrada no admite observación general: va en el primer ítem agregado
+      if (textoObservaciones && !payloadDetalles[0].observaciones) {
+        payloadDetalles[0].observaciones = textoObservaciones.slice(0, MAX_OBSERVACION_ITEM);
+      }
+      peticion = agregarItemsComanda(comandaDestinoId.value, payloadDetalles);
+    } else {
+      peticion = registrarComanda({
+        canal:         canal.value,
+        mesa_id:       canal.value === 'mesa' ? mesaId.value : null,
+        observaciones: textoObservaciones,
+        items:         payloadDetalles,
+      });
+    }
 
-    const comanda = await registrarComanda(payload).catch((err) => {
+    const comanda = await peticion.catch((err) => {
       error.value = err.response?.data?.message ?? 'Error al registrar la comanda.';
 
       // El servidor rechaza sin crear la comanda si el precio vigente difiere del confirmado
@@ -371,6 +389,7 @@ export const useCarritoStore = defineStore('carrito', () => {
     requiereRevision,
     pasoActual,
     platoEnConstruccion,
+    comandaDestinoId,
     // Getters
 
     totalItems,

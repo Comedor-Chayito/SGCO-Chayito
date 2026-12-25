@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ActualizarEstadoComandaRequest;
+use App\Http\Requests\AgregarItemsComandaRequest;
 use App\Http\Requests\ListarComandasRequest;
 use App\Http\Requests\RegistrarComandaRequest;
 use App\Models\Comanda;
@@ -119,6 +120,30 @@ class ComandaController extends Controller
             'message' => 'Comanda registrada correctamente.',
             'data' => $comanda,
         ], 201);
+    }
+
+    /**
+     * Agrega ítems a una cuenta abierta y devuelve la comanda con el nuevo total.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo POS – RF-POS-001
+     *
+     * @param  AgregarItemsComandaRequest  $request  Ítems validados a sumar.
+     * @param  Comanda  $comanda  Cuenta abierta a la que se agregan.
+     * @return JsonResponse La comanda con todos sus detalles y el subtotal actualizado.
+     */
+    public function agregarItems(AgregarItemsComandaRequest $request, Comanda $comanda): JsonResponse
+    {
+        $comanda = $this->comandaService->agregarItems($comanda, $request->validated()['items']);
+
+        return response()->json([
+            'status' => 'ok',
+            'message' => "Ítems agregados a la orden #{$comanda->id}.",
+            'data' => $comanda,
+        ]);
     }
 
     /**

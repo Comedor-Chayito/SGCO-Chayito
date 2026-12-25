@@ -58,6 +58,23 @@ export async function registrarComanda(payload) {
 }
 
 /**
+ * Suma ítems a una cuenta abierta (ej. la bebida que el cliente pide ya en la mesa).
+ *
+ * @autor  manuelmv15
+ * @fecha  2026-12-25
+ * @módulo POS – RF-POS-001
+ *
+ * @param   {number} idComanda Número de la orden abierta.
+ * @param   {Array<{platillo_id: number, cantidad: number, observaciones: string|null,
+ *   precio_esperado: number}>} items Ítems a agregar.
+ * @returns {Promise<Object>} Comanda con todos sus detalles y el subtotal actualizado.
+ */
+export async function agregarItemsComanda(idComanda, items) {
+  const respuesta = await api.post(`/comandas/${idComanda}/items`, { items });
+  return respuesta.data.data;
+}
+
+/**
  * Obtiene la cola de comandas activas para la cocina en orden de llegada (FIFO).
  *
  * @autor  Equipo SGCO-Chayito

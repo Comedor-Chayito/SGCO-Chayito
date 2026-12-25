@@ -29,6 +29,7 @@ const props = defineProps({
 const carrito = useCarritoStore();
 
 const tituloCanal = computed(() => {
+  if (carrito.comandaDestinoId) return `Agregar a orden #${carrito.comandaDestinoId}`;
   if (carrito.canal === 'mesa') {
     const mesa = props.mesas.find(m => m.id === carrito.mesaId);
     return mesa ? `Mesa ${mesa.numero}` : 'Mesa';

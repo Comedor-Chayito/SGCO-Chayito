@@ -147,6 +147,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::middleware('role:mesero|cajero|administrador|socio')->group(function () {
         Route::get('/mesas', [ComandaController::class, 'mesas']);
         Route::post('/comandas', [ComandaController::class, 'registrar']);
+
+        // Comedor a la vista: la bebida se pide ya en la mesa y se suma a la misma cuenta
+        Route::post('/comandas/{comanda}/items', [ComandaController::class, 'agregarItems']);
     });
 
     Route::get('/comandas', [ComandaController::class, 'index'])
