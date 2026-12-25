@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api;
 
+use App\Models\Comanda;
 use App\Models\ExistenciaAreaOperativa;
 use App\Models\Insumo;
 use App\Models\Platillo;
@@ -313,5 +314,152 @@ class ProduccionCocinaTest extends TestCase
                 ->assertForbidden();
             $this->getJson('/api/producciones-cocina')->assertForbidden();
         }
+    }
+
+    /**
+     * Crea una comanda con un detalle del platillo indicado.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo Inventario – RF-INV-003
+     *
+     * @param  Platillo  $platillo  Platillo vendido.
+     * @param  int  $cantidad  Porciones vendidas.
+     * @param  string  $estado  Estado de la comanda.
+     * @return Comanda
+     */
+    private function venta(Platillo $platillo, int $cantidad, string $estado = 'pagada'): Comanda
+    {
+        $comanda = Comanda::create([
+            'usuario_id' => $this->cocinero->id,
+            'canal' => 'para_llevar',
+            'estado' => $estado,
+            'subtotal' => $cantidad * (float) $platillo->precio_unitario,
+        ]);
+        $comanda->detalles()->create([
+            'platillo_id' => $platillo->id,
+            'cantidad' => $cantidad,
+            'precio_unitario' => $platillo->precio_unitario,
+        ]);
+
+        return $comanda;
+    }
+
+    /**
+     * Valida el resumen del día: producidas por lotes, vendidas de comandas no canceladas
+     * de hoy (cobradas o abiertas), merma y lo que queda sin cuadrar.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo Inventario – RF-INV-003
+     *
+     * @return void
+     */
+    public function test_resumen_cruza_producidas_vendidas_y_merma(): void
+    {
+        $this->postJson('/api/producciones-cocina', ['platillo_id' => $this->pollo->id, 'porciones' => 10]);
+        $this->postJson('/api/producciones-cocina', ['platillo_id' => $this->pollo->id, 'porciones' => 5]);
+
+        $this->venta($this->pollo, 6);
+        $this->venta($this->pollo, 3, 'pendiente');
+        $this->venta($this->pollo, 4, 'cancelada');
+        $ayer = $this->venta($this->pollo, 50);
+        $ayer->forceFill(['created_at' => now()->subDay()])->save();
+
+        // Platillo vendido sin lote registrado: aparece con sin_cuadrar negativo
+        $sopa = Platillo::create(['nombre' => 'Sopa de res', 'precio_unitario' => 2.00]);
+        $this->venta($sopa, 2);
+
+        $this->putJson('/api/mermas-cocina', ['platillo_id' => $this->pollo->id, 'porciones' => 4])->assertOk();
+
+        $response = $this->getJson('/api/producciones-cocina/resumen')->assertOk()->assertJsonCount(2, 'data');
+
+        $pollo = collect($response->json('data'))->firstWhere('platillo_id', $this->pollo->id);
+        $this->assertSame(
+            ['producidas' => 15, 'vendidas' => 9, 'merma' => 4, 'sin_cuadrar' => 2],
+            array_intersect_key($pollo, array_flip(['producidas', 'vendidas', 'merma', 'sin_cuadrar']))
+        );
+
+        $sopaResumen = collect($response->json('data'))->firstWhere('platillo_id', $sopa->id);
+        $this->assertSame(-2, $sopaResumen['sin_cuadrar']);
+    }
+
+    /**
+     * Valida que la merma es una por platillo y día: guardarla otra vez la corrige.
+     * No devuelve nada al inventario de Cocina.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo Inventario – RF-INV-003
+     *
+     * @return void
+     */
+    public function test_merma_se_corrige_y_no_vuelve_al_inventario(): void
+    {
+        $this->putJson('/api/mermas-cocina', ['platillo_id' => $this->pollo->id, 'porciones' => 5])
+            ->assertOk()
+            ->assertJsonPath('message', 'Merma de Pollo Asado: 5 porciones.');
+        $this->putJson('/api/mermas-cocina', ['platillo_id' => $this->pollo->id, 'porciones' => 3])
+            ->assertOk()
+            ->assertJsonPath('data.porciones', 3);
+
+        $this->assertDatabaseCount('mermas_cocina', 1);
+        $this->assertSame('5.000000', $this->enCocina($this->insumoPollo));
+
+        $this->putJson('/api/mermas-cocina', ['platillo_id' => $this->pollo->id, 'porciones' => -1])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['porciones']);
+    }
+
+    /**
+     * Valida que cocina ve su inventario operativo, sin los de otras áreas.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo Inventario – RF-INV-003 / RF-INV-004
+     *
+     * @return void
+     */
+    public function test_cocina_ve_su_inventario_operativo(): void
+    {
+        ExistenciaAreaOperativa::create(['area' => 'servicio', 'insumo_id' => $this->aceite->id, 'stock_actual' => 9]);
+
+        $this->getJson('/api/existencias-cocina')
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.nombre', 'Aceite vegetal')
+            ->assertJsonPath('data.0.stock_actual', '1.000000')
+            ->assertJsonPath('data.1.unidad_medida', 'kg');
+    }
+
+    /**
+     * Valida que resumen, merma e inventario de Cocina son de cocina y administración.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo Inventario – RF-INV-003 / RF-ADM-008
+     *
+     * @return void
+     */
+    public function test_resumen_merma_y_existencias_protegidos_por_rol(): void
+    {
+        $mesero = User::factory()->create();
+        $mesero->assignRole('mesero');
+        Sanctum::actingAs($mesero);
+
+        $this->getJson('/api/producciones-cocina/resumen')->assertForbidden();
+        $this->putJson('/api/mermas-cocina', ['platillo_id' => $this->pollo->id, 'porciones' => 1])
+            ->assertForbidden();
+        $this->getJson('/api/existencias-cocina')->assertForbidden();
     }
 }

@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Models\ComandaDetalle;
 use App\Models\ExistenciaAreaOperativa;
+use App\Models\MermaCocina;
 use App\Models\Platillo;
 use App\Models\ProduccionCocina;
 use Illuminate\Database\Eloquent\Collection;
@@ -106,6 +108,124 @@ class ProduccionCocinaService
             ->whereDate('fecha', $fecha ?? today()->toDateString())
             ->orderByDesc('id')
             ->get();
+    }
+
+    /**
+     * Resume por platillo lo producido, lo vendido y la merma del día. Es informativo: no
+     * bloquea ventas. Vendidas son las porciones de comandas del día no canceladas (cobradas
+     * o abiertas), porque esa comida ya salió del buffet. "sin_cuadrar" es lo producido que
+     * no aparece vendido ni como merma (negativo si se vendió más de lo registrado).
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo Inventario – RF-INV-003
+     *
+     * @param  string|null  $fecha  Fecha Y-m-d; por defecto hoy.
+     * @return array<int, array{platillo_id: int, nombre: string, producidas: int, vendidas: int,
+     *                          merma: int, sin_cuadrar: int}>
+     */
+    public function resumenDelDia(?string $fecha = null): array
+    {
+        $dia = $fecha ?? today()->toDateString();
+
+        $producidas = ProduccionCocina::query()
+            ->whereDate('fecha', $dia)
+            ->groupBy('platillo_id')
+            ->selectRaw('platillo_id, SUM(porciones) AS total')
+            ->pluck('total', 'platillo_id');
+
+        $vendidas = ComandaDetalle::query()
+            ->join('comandas', 'comandas.id', '=', 'comanda_detalles.comanda_id')
+            ->where('comandas.estado', '!=', 'cancelada')
+            ->whereDate('comandas.created_at', $dia)
+            ->groupBy('comanda_detalles.platillo_id')
+            ->selectRaw('comanda_detalles.platillo_id, SUM(comanda_detalles.cantidad) AS total')
+            ->pluck('total', 'platillo_id');
+
+        $mermas = MermaCocina::query()->whereDate('fecha', $dia)->pluck('porciones', 'platillo_id');
+
+        $ids = $producidas->keys()->merge($vendidas->keys())->merge($mermas->keys())->unique();
+
+        return Platillo::query()
+            ->with('categoria:id,orden')
+            ->whereIn('id', $ids)
+            ->get(['id', 'nombre', 'categoria_platillo_id'])
+            ->sortBy([
+                fn ($a, $b) => ($a->categoria?->orden ?? PHP_INT_MAX) <=> ($b->categoria?->orden ?? PHP_INT_MAX),
+                fn ($a, $b) => strcmp($a->nombre, $b->nombre),
+            ])
+            ->map(function (Platillo $platillo) use ($producidas, $vendidas, $mermas) {
+                $producido = (int) ($producidas[$platillo->id] ?? 0);
+                $vendido = (int) ($vendidas[$platillo->id] ?? 0);
+                $merma = (int) ($mermas[$platillo->id] ?? 0);
+
+                return [
+                    'platillo_id' => $platillo->id,
+                    'nombre' => $platillo->nombre,
+                    'producidas' => $producido,
+                    'vendidas' => $vendido,
+                    'merma' => $merma,
+                    'sin_cuadrar' => $producido - $vendido - $merma,
+                ];
+            })
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Registra o corrige la merma de hoy de un platillo (un registro por platillo y día).
+     * No devuelve nada al inventario: es un dato para reportes.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo Inventario – RF-INV-003
+     *
+     * @param  int  $platilloId  Platillo del que sobraron porciones.
+     * @param  int  $porciones  Porciones que sobraron (0 la deja en cero).
+     * @param  int  $usuarioId  Usuario de cocina que la registra.
+     * @return MermaCocina La merma guardada con su platillo.
+     */
+    public function registrarMerma(int $platilloId, int $porciones, int $usuarioId): MermaCocina
+    {
+        $merma = MermaCocina::updateOrCreate(
+            ['fecha' => today()->toDateString(), 'platillo_id' => $platilloId],
+            ['porciones' => $porciones, 'usuario_id' => $usuarioId],
+        );
+
+        return $merma->load('platillo:id,nombre');
+    }
+
+    /**
+     * Lista lo que tiene el inventario operativo de Cocina para producir, por nombre de insumo.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo Inventario – RF-INV-003 / RF-INV-004
+     *
+     * @return \Illuminate\Support\Collection<int, array{insumo_id: int, nombre: string, unidad_medida: string,
+     *                                                 stock_actual: string}>
+     */
+    public function existenciasCocina(): \Illuminate\Support\Collection
+    {
+        return ExistenciaAreaOperativa::query()
+            ->with('insumo:id,nombre,unidad_medida')
+            ->where('area', ExistenciaAreaOperativa::AREA_COCINA)
+            ->get()
+            ->filter(fn (ExistenciaAreaOperativa $existencia) => $existencia->insumo !== null)
+            ->sortBy(fn (ExistenciaAreaOperativa $existencia) => $existencia->insumo->nombre)
+            ->map(fn (ExistenciaAreaOperativa $existencia) => [
+                'insumo_id' => $existencia->insumo_id,
+                'nombre' => $existencia->insumo->nombre,
+                'unidad_medida' => $existencia->insumo->unidad_medida,
+                'stock_actual' => $existencia->stock_actual,
+            ])
+            ->values();
     }
 
     /**

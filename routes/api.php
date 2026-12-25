@@ -157,6 +157,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::middleware('role:cocinero|cocinera|administrador|socio')->group(function () {
         Route::get('/producciones-cocina', [ProduccionCocinaController::class, 'index']);
         Route::post('/producciones-cocina', [ProduccionCocinaController::class, 'store']);
+        Route::get('/producciones-cocina/resumen', [ProduccionCocinaController::class, 'resumen']);
+        Route::put('/mermas-cocina', [ProduccionCocinaController::class, 'merma']);
+        Route::get('/existencias-cocina', [ProduccionCocinaController::class, 'existencias']);
     });
 
     // Menú del día: cocina lo arma cada mañana junto con administración; queda en la bitácora.

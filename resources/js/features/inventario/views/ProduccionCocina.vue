@@ -2,7 +2,8 @@
 /**
  * Vista de producción del día: cocina registra cada lote que prepara del menú del día
  * (platillo y porciones). El servidor descuenta la receta del inventario de Cocina y
- * rechaza el lote si falta algún insumo.
+ * rechaza el lote si falta algún insumo. Muestra producidas contra vendidas (informativo),
+ * la merma al cierre y lo que tiene el inventario de Cocina.
  *
  * @autor  manuelmv15
  * @fecha  2026-12-25
@@ -15,11 +16,16 @@ import EncabezadoOperacion from '@/shared/components/EncabezadoOperacion.vue';
 import { obtenerMenuDelDia } from '@/features/inventario/services/menuDelDiaService.js';
 import {
   obtenerProduccionDelDia,
+  obtenerResumenDelDia,
+  obtenerExistenciasCocina,
   registrarLote,
+  registrarMerma,
 } from '@/features/inventario/services/produccionService.js';
 
 const platillos = ref([]);
 const lotes = ref([]);
+const resumen = ref([]);
+const existencias = ref([]);
 const cargando = ref(true);
 const errorCarga = ref(false);
 
@@ -33,13 +39,16 @@ const faltantes = reactive({});
 // Solo se produce lo que está en el menú de hoy
 const platillosDelMenu = computed(() => platillos.value.filter((p) => p.disponible));
 
-const producidasPorPlatillo = computed(() => {
-  const totales = {};
-  lotes.value.forEach((lote) => {
-    totales[lote.platillo_id] = (totales[lote.platillo_id] ?? 0) + lote.porciones;
-  });
-  return totales;
-});
+const resumenPorPlatillo = computed(
+  () => Object.fromEntries(resumen.value.map((fila) => [fila.platillo_id, fila]))
+);
+
+// Merma escrita por platillo y platillo con un guardado en curso
+const mermaEscrita = reactive({});
+const guardandoMerma = ref(null);
+
+// Al cierre se anota merma de lo que se produjo hoy
+const platillosConProduccion = computed(() => resumen.value.filter((f) => f.producidas > 0));
 
 /**
  * Carga el menú del día y los lotes registrados hoy.
@@ -54,15 +63,65 @@ async function cargar() {
   cargando.value = true;
 
   try {
-    [platillos.value, lotes.value] = await Promise.all([
+    [platillos.value, lotes.value, resumen.value, existencias.value] = await Promise.all([
       obtenerMenuDelDia(),
       obtenerProduccionDelDia(),
+      obtenerResumenDelDia(),
+      obtenerExistenciasCocina(),
     ]);
+    resumen.value.forEach((fila) => { mermaEscrita[fila.platillo_id] = fila.merma; });
     errorCarga.value = false;
   } catch {
     errorCarga.value = true;
   } finally {
     cargando.value = false;
+  }
+}
+
+/**
+ * Vuelve a pedir el resumen y el inventario de Cocina después de un lote o una merma.
+ * Si falla, se conservan los datos anteriores: el registro ya quedó guardado.
+ *
+ * @autor  manuelmv15
+ * @fecha  2026-12-25
+ * @módulo Inventario – RF-INV-003
+ *
+ * @returns {Promise<void>}
+ */
+async function refrescarIndicadores() {
+  try {
+    [resumen.value, existencias.value] = await Promise.all([
+      obtenerResumenDelDia(),
+      obtenerExistenciasCocina(),
+    ]);
+  } catch {
+    // Se mantienen los indicadores vigentes
+  }
+}
+
+/**
+ * Guarda (o corrige) la merma de hoy de un platillo.
+ *
+ * @autor  manuelmv15
+ * @fecha  2026-12-25
+ * @módulo Inventario – RF-INV-003
+ *
+ * @param   {Object} fila Fila del resumen del platillo.
+ * @returns {Promise<void>}
+ */
+async function guardarMerma(fila) {
+  const valor = Number(mermaEscrita[fila.platillo_id]);
+  if (guardandoMerma.value !== null || !Number.isInteger(valor) || valor < 0) return;
+  guardandoMerma.value = fila.platillo_id;
+
+  try {
+    const respuesta = await registrarMerma(fila.platillo_id, valor);
+    toast.success(respuesta.message);
+    await refrescarIndicadores();
+  } catch (error) {
+    toast.error(error.response?.data?.message ?? 'No se pudo guardar la merma.');
+  } finally {
+    guardandoMerma.value = null;
   }
 }
 
@@ -101,6 +160,7 @@ async function registrar(platillo) {
     lotes.value = [respuesta.data, ...lotes.value];
     porciones[platillo.id] = '';
     toast.success(respuesta.message);
+    await refrescarIndicadores();
   } catch (error) {
     const errores = error.response?.data?.errors ?? {};
     const mensajes = [...(errores.porciones ?? []), ...(errores.platillo_id ?? [])];
@@ -178,8 +238,12 @@ onMounted(cargar);
                   <span class="block truncate font-semibold text-[#111111]">
                     {{ platillo.nombre }}
                   </span>
-                  <span class="block text-xs text-[#6B6B6B]">
-                    Producidas hoy: {{ producidasPorPlatillo[platillo.id] ?? 0 }}
+                  <span
+                    :data-testid="`indicadores-${platillo.id}`"
+                    class="block text-xs text-[#6B6B6B]"
+                  >
+                    Producidas: {{ resumenPorPlatillo[platillo.id]?.producidas ?? 0 }}
+                    · Vendidas: {{ resumenPorPlatillo[platillo.id]?.vendidas ?? 0 }}
                   </span>
                 </span>
                 <label :for="`porciones-${platillo.id}`" class="sr-only">
@@ -228,6 +292,101 @@ onMounted(cargar);
                   {{ mensaje }}
                 </li>
               </ul>
+            </li>
+          </ul>
+        </section>
+
+        <section>
+          <h2 class="mb-1 text-sm font-black uppercase tracking-wide text-[#3D3D3D]">
+            Merma al cierre
+          </h2>
+          <p class="mb-2 text-xs text-[#6B6B6B]">
+            Porciones que sobraron. Es solo un dato: no vuelve al inventario.
+          </p>
+          <p
+            v-if="platillosConProduccion.length === 0"
+            class="rounded-2xl border border-[#E5E0DB] bg-white p-4 text-sm text-[#6B6B6B]"
+          >
+            Registra un lote para poder anotar su merma.
+          </p>
+          <ul
+            v-else
+            class="divide-y divide-[#E5E0DB] rounded-2xl border border-[#E5E0DB] bg-white"
+          >
+            <li v-for="fila in platillosConProduccion" :key="fila.platillo_id" class="px-4 py-3">
+              <form class="flex flex-wrap items-center gap-2" @submit.prevent="guardarMerma(fila)">
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate font-semibold text-[#111111]">{{ fila.nombre }}</span>
+                  <span :data-testid="`cuadre-${fila.platillo_id}`" class="block text-xs">
+                    <span class="text-[#6B6B6B]">
+                      {{ fila.producidas }} producidas · {{ fila.vendidas }} vendidas
+                      · {{ fila.merma }} merma ·
+                    </span>
+                    <!-- Texto explícito además del color (CLAUDE.md §10) -->
+                    <span
+                      class="font-semibold"
+                      :class="fila.sin_cuadrar === 0 ? 'text-[#2E7D4F]' : 'text-[#C24E12]'"
+                    >
+                      {{ fila.sin_cuadrar === 0 ? 'cuadra' : `${fila.sin_cuadrar} sin cuadrar` }}
+                    </span>
+                  </span>
+                </span>
+                <label :for="`merma-${fila.platillo_id}`" class="sr-only">
+                  Merma de {{ fila.nombre }}
+                </label>
+                <input
+                  :id="`merma-${fila.platillo_id}`"
+                  v-model="mermaEscrita[fila.platillo_id]"
+                  type="number"
+                  inputmode="numeric"
+                  min="0"
+                  max="9999"
+                  step="1"
+                  class="min-h-[44px] w-24 px-3
+                    rounded-xl border border-[#E5E0DB] bg-white
+                    text-base font-semibold text-[#3D3D3D]
+                    focus:outline-none focus:ring-2 focus:ring-[#F26A21]/30"
+                />
+                <button
+                  type="submit"
+                  :data-testid="`guardar-merma-${fila.platillo_id}`"
+                  :disabled="guardandoMerma !== null"
+                  class="min-h-[44px] px-4
+                    rounded-xl border border-[#E5E0DB] bg-white
+                    text-sm font-bold text-[#3D3D3D]
+                    disabled:opacity-50"
+                >
+                  Guardar merma
+                </button>
+              </form>
+            </li>
+          </ul>
+        </section>
+
+        <section>
+          <h2 class="mb-2 text-sm font-black uppercase tracking-wide text-[#3D3D3D]">
+            Inventario de Cocina
+          </h2>
+          <p
+            v-if="existencias.length === 0"
+            class="rounded-2xl border border-[#E5E0DB] bg-white p-4 text-sm text-[#6B6B6B]"
+          >
+            Cocina no tiene insumos. Pídelos con una requisición.
+          </p>
+          <ul
+            v-else
+            data-testid="inventario-cocina"
+            class="divide-y divide-[#E5E0DB] rounded-2xl border border-[#E5E0DB] bg-white"
+          >
+            <li
+              v-for="existencia in existencias"
+              :key="existencia.insumo_id"
+              class="flex justify-between gap-3 px-4 py-2 text-sm"
+            >
+              <span class="truncate text-[#111111]">{{ existencia.nombre }}</span>
+              <span class="shrink-0 tabular-nums font-semibold text-[#3D3D3D]">
+                {{ Number(existencia.stock_actual) }} {{ existencia.unidad_medida }}
+              </span>
             </li>
           </ul>
         </section>
