@@ -488,35 +488,38 @@ onUnmounted(() => {
         <div
           v-if="ventaReciente"
           id="panel-comprobante"
-          class="max-w-md w-full mx-auto space-y-4"
+          class="@container w-full"
         >
-          <div class="flex items-center justify-between gap-2 print:hidden">
-            <h2 class="whitespace-nowrap text-lg font-bold text-[#3D3D3D]">Cobro registrado</h2>
-            <div class="flex gap-2">
-              <button
-                type="button"
-                id="btn-imprimir-comprobante"
-                class="flex min-h-[44px] items-center gap-2 px-3
-                  rounded-xl border border-[#E5E0DB] bg-white
-                  text-sm font-semibold text-[#3D3D3D] hover:bg-zinc-50"
-                @click="imprimirComprobante"
-              >
-                <Printer :size="16" stroke-width="2.2" />
-                Imprimir
-              </button>
-              <button
-                type="button"
-                id="btn-siguiente-cobro"
-                class="min-h-[44px] px-3
-                  rounded-xl bg-[#F26A21] hover:bg-[#FF8C42]
-                  whitespace-nowrap text-sm font-bold text-white"
-                @click="ventaReciente = null"
-              >
-                Siguiente cobro
-              </button>
+          <!-- La letra crece con el ancho del panel y el alto de pantalla; el ticket escala con ella -->
+          <div class="mx-auto w-full max-w-[28em] space-y-4 text-[clamp(1rem,min(2.8cqi,2.1vh),1.75rem)]">
+            <div class="flex items-center justify-between gap-2 print:hidden">
+              <h2 class="whitespace-nowrap text-lg font-bold text-[#3D3D3D]">Cobro registrado</h2>
+              <div class="flex gap-2">
+                <button
+                  type="button"
+                  id="btn-imprimir-comprobante"
+                  class="flex min-h-[44px] items-center gap-2 px-3
+                    rounded-xl border border-[#E5E0DB] bg-white
+                    text-sm font-semibold text-[#3D3D3D] hover:bg-zinc-50"
+                  @click="imprimirComprobante"
+                >
+                  <Printer :size="16" stroke-width="2.2" />
+                  Imprimir
+                </button>
+                <button
+                  type="button"
+                  id="btn-siguiente-cobro"
+                  class="min-h-[44px] px-3
+                    rounded-xl bg-[#F26A21] hover:bg-[#FF8C42]
+                    whitespace-nowrap text-sm font-bold text-white"
+                  @click="ventaReciente = null"
+                >
+                  Siguiente cobro
+                </button>
+              </div>
             </div>
+            <ComprobanteVenta :venta="ventaReciente" amplio />
           </div>
-          <ComprobanteVenta :venta="ventaReciente" />
         </div>
 
         <!-- Sin comanda seleccionada -->
