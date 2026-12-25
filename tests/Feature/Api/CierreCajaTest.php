@@ -18,7 +18,7 @@ use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 /**
- * Pruebas del cierre diario de caja y bitácora inalterable
+ * Pruebas del cierre de cada turno de caja, del cierre del día y de la bitácora inalterable
  * (US-POS-04 / RF-POS-002 / CC-41).
  *
  * @autor  Jeferson De La Cruz
@@ -36,6 +36,8 @@ class CierreCajaTest extends TestCase
     protected Mesa $mesa;
 
     protected Platillo $platillo;
+
+    protected ?AperturaCaja $turno = null;
 
     /**
      * Configuración inicial antes de cada prueba de cierre.
@@ -85,14 +87,17 @@ class CierreCajaTest extends TestCase
      * @param  array  $ventasData  Arreglo de [total, metodo_pago].
      * @param  array  $retirosData  Arreglo de montos de retiro.
      * @param  string  $hora  Hora de registro en formato H:i:s.
+     * @param  AperturaCaja|null  $turno  Turno al que se ligan; por defecto el último abierto.
      */
     private function crearDatosDia(
         string $fecha,
         array $ventasData = [],
         array $retirosData = [],
-        string $hora = '12:00:00'
+        string $hora = '12:00:00',
+        ?AperturaCaja $turno = null
     ): void {
         $fechaHora = $fecha.' '.$hora;
+        $turnoId = ($turno ?? $this->turno)?->id;
 
         foreach ($ventasData as $ventaInfo) {
             $comanda = Comanda::create([
@@ -106,6 +111,7 @@ class CierreCajaTest extends TestCase
             $venta = Venta::forceCreate([
                 'comanda_id' => $comanda->id,
                 'usuario_id' => $this->cajero->id,
+                'apertura_caja_id' => $turnoId,
                 'total' => $ventaInfo[0],
                 'monto_recibido' => $ventaInfo[0],
                 'cambio' => 0.00,
@@ -118,6 +124,7 @@ class CierreCajaTest extends TestCase
         foreach ($retirosData as $monto) {
             RetiroParcial::forceCreate([
                 'usuario_id' => $this->cajero->id,
+                'apertura_caja_id' => $turnoId,
                 'monto' => $monto,
                 'motivo' => 'Retiro de prueba',
                 'created_at' => $fechaHora,
@@ -127,22 +134,23 @@ class CierreCajaTest extends TestCase
     }
 
     /**
-     * Registra la apertura de caja de una fecha con el saldo inicial indicado.
+     * Abre un turno de caja en una fecha con el saldo inicial indicado; queda como turno actual.
      *
      * @autor  manuelmv15
      *
-     * @fecha  2026-10-19
+     * @fecha  2026-12-25
      *
-     * @módulo POS – US-POS-04 / RF-POS-002 (CC-43)
+     * @módulo POS – US-POS-04 / RF-POS-002
      *
      * @param  string  $fecha  Fecha en formato Y-m-d.
      * @param  float  $saldoInicial  Saldo inicial contado en la apertura.
-     * @return void
+     * @param  User|null  $cajera  Quien abre el turno; por defecto el cajero de la prueba.
+     * @return AperturaCaja Turno abierto.
      */
-    private function abrirCaja(string $fecha, float $saldoInicial = 100.00): void
+    private function abrirCaja(string $fecha, float $saldoInicial = 100.00, ?User $cajera = null): AperturaCaja
     {
-        AperturaCaja::create([
-            'usuario_id' => $this->cajero->id,
+        return $this->turno = AperturaCaja::create([
+            'usuario_id' => ($cajera ?? $this->cajero)->id,
             'fecha' => $fecha,
             'saldo_inicial' => $saldoInicial,
             'denominaciones' => [[
@@ -169,17 +177,16 @@ class CierreCajaTest extends TestCase
 
         // Ventas del día: $50 efectivo + $20 transferencia = $70 total
         // Retiros: $30
+        $turno = $this->abrirCaja($fecha, 100.00);
         $this->crearDatosDia($fecha, [
             [50.00, 'efectivo'],
             [20.00, 'transferencia'],
         ], [30.00]);
-        $this->abrirCaja($fecha, 100.00);
 
         // Saldo inicial (apertura): $100, Saldo final: $120
         // Venta del día = (30 + 120) − 100 = 50
         // Diferencia = 50 (venta_del_dia) − 50 (efectivo) = 0
         $payload = [
-            'fecha' => $fecha,
             'saldo_final' => 120.00,
         ];
 
@@ -188,9 +195,11 @@ class CierreCajaTest extends TestCase
         $response->assertStatus(201)
             ->assertJson([
                 'status' => 'ok',
-                'message' => 'Caja cerrada correctamente.',
+                'message' => 'Turno cerrado correctamente.',
                 'data' => [
                     'fecha' => $fecha,
+                    'apertura_caja_id' => $turno->id,
+                    'es_cierre_dia' => false,
                     'saldo_inicial' => '100.00',
                     'total_ventas_efectivo' => '50.00',
                     'total_ventas_transferencia' => '20.00',
@@ -225,7 +234,6 @@ class CierreCajaTest extends TestCase
         // Venta del día = (0 + 100) − 100 = 0
         $this->abrirCaja($fecha, 100.00);
         $payload = [
-            'fecha' => $fecha,
             'saldo_final' => 100.00,
         ];
 
@@ -244,67 +252,101 @@ class CierreCajaTest extends TestCase
     }
 
     /**
-     * Valida que no se permite registrar dos cierres para la misma fecha.
+     * Valida que un turno se cierra una sola vez: cerrado el único turno, no queda nada que cerrar.
      *
-     * @autor  Jeferson De La Cruz
+     * @autor  manuelmv15
      *
-     * @fecha  2026-09-22
+     * @fecha  2026-12-25
      *
-     * @módulo POS – RF-POS-002 / CC-41
+     * @módulo POS – US-POS-04 / RF-POS-002
      */
-    public function test_cierre_rechaza_fecha_duplicada(): void
+    public function test_turno_cerrado_no_se_puede_cerrar_otra_vez(): void
     {
-        $fecha = '2026-09-21';
-        $this->abrirCaja($fecha);
+        $this->abrirCaja('2026-09-21');
 
-        CierreCaja::create([
-            'usuario_id' => $this->cajero->id,
-            'fecha' => $fecha,
-            'saldo_inicial' => 100.00,
-            'total_ventas_efectivo' => 0.00,
-            'total_ventas_transferencia' => 0.00,
-            'total_retiros' => 0.00,
-            'saldo_final' => 100.00,
-            'venta_del_dia' => 0.00,
-            'diferencia' => 0.00,
-        ]);
+        $this->postJson('/api/cierres-caja', ['saldo_final' => 100.00])->assertStatus(201);
 
-        $payload = [
-            'fecha' => $fecha,
-            'saldo_final' => 100.00,
-        ];
-
-        $response = $this->postJson('/api/cierres-caja', $payload);
-
-        $response->assertStatus(422)
-            ->assertJsonValidationErrors(['fecha'])
+        $this->postJson('/api/cierres-caja', ['saldo_final' => 100.00])
+            ->assertStatus(422)
             ->assertJsonFragment([
-                'fecha' => ['Ya existe un cierre registrado para esta fecha.'],
+                'caja' => ['No hay un turno de caja abierto para cerrar.'],
             ]);
+
+        $this->assertDatabaseCount('cierres_caja', 1);
     }
 
     /**
-     * Valida que no se permite un cierre para una fecha futura.
+     * Valida que dos turnos del mismo día se cierran por separado: cada cierre suma solo
+     * sus ventas y retiros, y el faltante de la mañana no pasa a la cajera de la tarde.
      *
-     * @autor  Jeferson De La Cruz
+     * @autor  manuelmv15
      *
-     * @fecha  2026-09-22
+     * @fecha  2026-12-25
      *
-     * @módulo POS – RF-POS-002 / CC-41
+     * @módulo POS – US-POS-04 / RF-POS-002
      */
-    public function test_cierre_rechaza_fecha_futura(): void
+    public function test_dos_turnos_del_dia_se_cierran_por_separado(): void
     {
-        $fechaFutura = now()->addDays(5)->format('Y-m-d');
+        $fecha = '2026-09-21';
+        $cajeraTarde = User::factory()->create();
+        $cajeraTarde->assignRole('cajero');
 
-        $payload = [
-            'fecha' => $fechaFutura,
-            'saldo_final' => 100.00,
-        ];
+        $this->abrirCaja($fecha, 50.00);
+        $this->crearDatosDia($fecha, [[30.00, 'efectivo']], [10.00], '10:00:00');
 
-        $response = $this->postJson('/api/cierres-caja', $payload);
+        // Mañana: esperado 50 + 30 − 10 = 70; contado 68 → faltante de 2 solo para ella
+        $this->postJson('/api/cierres-caja', ['saldo_final' => 68.00])
+            ->assertStatus(201)
+            ->assertJsonPath('data.total_ventas_efectivo', '30.00')
+            ->assertJsonPath('data.diferencia', '-2.00');
 
-        $response->assertStatus(422)
-            ->assertJsonValidationErrors(['fecha']);
+        Sanctum::actingAs($cajeraTarde);
+        $this->abrirCaja($fecha, 68.00, $cajeraTarde);
+        $this->crearDatosDia($fecha, [[12.00, 'efectivo'], [8.00, 'tarjeta']], [], '14:00:00');
+
+        // Tarde: esperado 68 + 12 = 80; contado 80 → cuadra, no hereda el faltante
+        $this->postJson('/api/cierres-caja', ['saldo_final' => 80.00, 'es_cierre_dia' => true])
+            ->assertStatus(201)
+            ->assertJsonPath('message', 'Caja del día cerrada correctamente.')
+            ->assertJsonPath('data.es_cierre_dia', true)
+            ->assertJsonPath('data.saldo_inicial', '68.00')
+            ->assertJsonPath('data.total_ventas_efectivo', '12.00')
+            ->assertJsonPath('data.total_ventas_tarjeta', '8.00')
+            ->assertJsonPath('data.total_retiros', '0.00')
+            ->assertJsonPath('data.diferencia', '0.00')
+            ->assertJsonPath('data.usuario.id', $cajeraTarde->id);
+
+        $this->getJson('/api/cierres-caja/'.$fecha)
+            ->assertStatus(200)
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.diferencia', '-2.00')
+            ->assertJsonPath('data.1.diferencia', '0.00')
+            ->assertJsonPath('data.1.apertura.usuario.name', $cajeraTarde->name);
+    }
+
+    /**
+     * Valida que una cajera no puede cerrar el turno que abrió otra.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo POS – US-POS-04 / RF-POS-002
+     */
+    public function test_cajera_no_puede_cerrar_turno_de_otra(): void
+    {
+        $this->abrirCaja('2026-09-21');
+
+        $otraCajera = User::factory()->create();
+        $otraCajera->assignRole('cajero');
+        Sanctum::actingAs($otraCajera);
+
+        $this->postJson('/api/cierres-caja', ['saldo_final' => 100.00])
+            ->assertStatus(403)
+            ->assertJsonPath('status', 'error')
+            ->assertJsonPath('message', 'Solo la cajera que abrió el turno o un administrador puede cerrarlo.');
+
+        $this->assertDatabaseCount('cierres_caja', 0);
     }
 
     /**
@@ -321,15 +363,13 @@ class CierreCajaTest extends TestCase
         $fecha = '2026-09-21';
 
         // Ventas en efectivo: $50
-        $this->crearDatosDia($fecha, [[50.00, 'efectivo']]);
-
         $this->abrirCaja($fecha, 100.00);
+        $this->crearDatosDia($fecha, [[50.00, 'efectivo']]);
 
         // Esperado en caja: 100 + 50 = 150; contado: 160 (hay $10 de más)
         // Venta del día = (0 + 160) − 100 = 60
         // Diferencia = 60 − 50 = +10 (positivo = sobrante)
         $payload = [
-            'fecha' => $fecha,
             'saldo_final' => 160.00,
         ];
 
@@ -358,15 +398,13 @@ class CierreCajaTest extends TestCase
         $fecha = '2026-09-21';
 
         // Ventas en efectivo: $50
-        $this->crearDatosDia($fecha, [[50.00, 'efectivo']]);
-
         $this->abrirCaja($fecha, 100.00);
+        $this->crearDatosDia($fecha, [[50.00, 'efectivo']]);
 
         // Esperado en caja: 100 + 50 = 150; contado: 140 (faltan $10)
         // Venta del día = (0 + 140) − 100 = 40
         // Diferencia = 40 − 50 = −10 (negativo = faltante)
         $payload = [
-            'fecha' => $fecha,
             'saldo_final' => 140.00,
         ];
 
@@ -396,7 +434,6 @@ class CierreCajaTest extends TestCase
         $this->abrirCaja($fecha);
 
         $payload = [
-            'fecha' => $fecha,
             'saldo_final' => 100.00,
         ];
 
@@ -439,8 +476,8 @@ class CierreCajaTest extends TestCase
         $response->assertStatus(200)
             ->assertJson([
                 'status' => 'ok',
-                'message' => 'Cierre de caja obtenido.',
-                'data' => [
+                'message' => 'Cierres del día obtenidos.',
+                'data' => [[
                     'fecha' => $fecha,
                     'saldo_inicial' => '200.00',
                     'total_ventas_efectivo' => '80.00',
@@ -449,10 +486,10 @@ class CierreCajaTest extends TestCase
                     'saldo_final' => '230.00',
                     'venta_del_dia' => '80.00',
                     'diferencia' => '0.00',
-                ],
+                ]],
             ])
             ->assertJsonStructure([
-                'data' => [
+                'data' => [[
                     'id',
                     'fecha',
                     'saldo_inicial',
@@ -464,7 +501,7 @@ class CierreCajaTest extends TestCase
                     'diferencia',
                     'observaciones',
                     'usuario' => ['id', 'name'],
-                ],
+                ]],
             ]);
     }
 
@@ -530,7 +567,6 @@ class CierreCajaTest extends TestCase
         $this->app['auth']->forgetGuards();
 
         $this->postJson('/api/cierres-caja', [
-            'fecha' => '2026-09-21',
             'saldo_final' => 100.00,
         ])->assertStatus(401)->assertJsonPath('status', 'error');
 
@@ -580,7 +616,6 @@ class CierreCajaTest extends TestCase
         Sanctum::actingAs($usuario);
 
         $this->postJson('/api/cierres-caja', [
-            'fecha' => '2026-09-21',
             'saldo_final' => 100.00,
         ])->assertStatus(403)->assertJsonPath('status', 'error');
 
@@ -590,25 +625,25 @@ class CierreCajaTest extends TestCase
     }
 
     /**
-     * Valida que el administrador también puede realizar el cierre diario.
+     * Valida que el administrador puede cerrar el turno que abrió una cajera, por ejemplo
+     * si ella se fue sin cerrarlo.
      *
      * @autor  manuelmv15
      *
-     * @fecha  2026-10-19
+     * @fecha  2026-12-25
      *
-     * @módulo POS – US-POS-04 / RF-POS-002 (CC-43)
+     * @módulo POS – US-POS-04 / RF-POS-002
      *
      * @return void
      */
-    public function test_administrador_puede_cerrar_caja(): void
+    public function test_administrador_puede_cerrar_turno_de_una_cajera(): void
     {
+        $this->abrirCaja('2026-09-21');
         $admin = User::factory()->create();
         $admin->assignRole('administrador');
         Sanctum::actingAs($admin);
-        $this->abrirCaja('2026-09-21');
 
         $this->postJson('/api/cierres-caja', [
-            'fecha' => '2026-09-21',
             'saldo_final' => 100.00,
         ])->assertStatus(201)
             ->assertJsonPath('data.usuario.id', $admin->id);
@@ -631,7 +666,6 @@ class CierreCajaTest extends TestCase
         $this->abrirCaja('2026-09-21');
 
         $response = $this->postJson('/api/cierres-caja', [
-            'fecha' => '2026-09-21',
             'saldo_final' => 100.00,
         ]);
 
@@ -649,28 +683,42 @@ class CierreCajaTest extends TestCase
     }
 
     /**
-     * Valida que el cuadre solo considera ventas y retiros de la fecha cerrada,
-     * incluyendo los registrados al primer y último segundo del día.
+     * Valida que el cuadre solo considera ventas y retiros ligados al turno, sin importar
+     * la hora: los de otro día quedan fuera y los del primer y último segundo del día dentro.
      *
      * @autor  manuelmv15
      *
-     * @fecha  2026-10-19
+     * @fecha  2026-12-25
      *
-     * @módulo POS – US-POS-04 / RF-POS-002 (CC-43)
+     * @módulo POS – US-POS-04 / RF-POS-002
      *
      * @return void
      */
-    public function test_cierre_solo_considera_movimientos_del_dia(): void
+    public function test_cierre_solo_considera_movimientos_del_turno(): void
     {
-        $this->crearDatosDia('2026-09-20', [[99.00, 'efectivo']], [40.00], '23:59:59');
+        $turnoAyer = AperturaCaja::create([
+            'usuario_id' => $this->cajero->id,
+            'fecha' => '2026-09-20',
+            'saldo_inicial' => 0,
+            'denominaciones' => [],
+        ]);
+        CierreCaja::create([
+            'usuario_id' => $this->cajero->id,
+            'apertura_caja_id' => $turnoAyer->id,
+            'fecha' => '2026-09-20',
+            'es_cierre_dia' => true,
+            'saldo_inicial' => 0,
+            'saldo_final' => 0,
+            'venta_del_dia' => 0,
+        ]);
+        $this->crearDatosDia('2026-09-20', [[99.00, 'efectivo']], [40.00], '23:59:59', $turnoAyer);
+
+        $this->abrirCaja('2026-09-21', 100.00);
         $this->crearDatosDia('2026-09-21', [[10.00, 'efectivo']], [5.00], '00:00:00');
         $this->crearDatosDia('2026-09-21', [[15.00, 'efectivo']], [5.00], '23:59:59');
-        $this->crearDatosDia('2026-09-22', [[77.00, 'efectivo']], [60.00], '00:00:00');
-        $this->abrirCaja('2026-09-21', 100.00);
 
         // Venta del día = (10 + 115) − 100 = 25; diferencia = 25 − 25 = 0
         $this->postJson('/api/cierres-caja', [
-            'fecha' => '2026-09-21',
             'saldo_final' => 115.00,
         ])->assertStatus(201)
             ->assertJsonPath('data.total_ventas_efectivo', '25.00')
@@ -695,17 +743,16 @@ class CierreCajaTest extends TestCase
     {
         $fecha = '2026-09-21';
 
+        $this->abrirCaja($fecha, 100.00);
         $this->crearDatosDia($fecha, [
             [50.00, 'efectivo'],
             [30.00, 'tarjeta'],
             [12.50, 'tarjeta'],
             [20.00, 'transferencia'],
         ]);
-        $this->abrirCaja($fecha, 100.00);
 
         // Solo los $50 en efectivo entran a la gaveta: esperado 150, contado 150
         $this->postJson('/api/cierres-caja', [
-            'fecha' => $fecha,
             'saldo_final' => 150.00,
         ])->assertStatus(201)
             ->assertJsonPath('data.total_ventas_efectivo', '50.00')
@@ -735,16 +782,15 @@ class CierreCajaTest extends TestCase
     {
         $fecha = '2026-09-21';
 
+        $this->abrirCaja($fecha, 100.00);
         $this->crearDatosDia($fecha, [
             [10.10, 'efectivo'],
             [20.20, 'efectivo'],
             [0.70, 'efectivo'],
         ], [0.10, 0.20]);
-        $this->abrirCaja($fecha, 100.00);
 
         // Venta del día = (0.30 + 130.70) − 100.00 = 31.00
         $this->postJson('/api/cierres-caja', [
-            'fecha' => $fecha,
             'saldo_final' => 130.70,
         ])->assertStatus(201)
             ->assertJsonPath('data.total_ventas_efectivo', '31.00')
@@ -769,26 +815,29 @@ class CierreCajaTest extends TestCase
         $this->postJson('/api/cierres-caja', [])
             ->assertStatus(422)
             ->assertJsonPath('status', 'error')
-            ->assertJsonValidationErrors(['fecha', 'saldo_final']);
+            ->assertJsonValidationErrors(['saldo_final']);
 
         $this->postJson('/api/cierres-caja', [
-            'fecha' => '2026-09-21',
             'saldo_final' => 'cien',
         ])->assertStatus(422)
             ->assertJsonValidationErrors(['saldo_final']);
 
         $this->postJson('/api/cierres-caja', [
-            'fecha' => '2026-09-21',
             'saldo_final' => -1,
         ])->assertStatus(422)
             ->assertJsonValidationErrors(['saldo_final']);
 
         $this->postJson('/api/cierres-caja', [
-            'fecha' => '2026-09-21',
             'saldo_final' => 100.00,
             'observaciones' => str_repeat('a', 501),
         ])->assertStatus(422)
             ->assertJsonValidationErrors(['observaciones']);
+
+        $this->postJson('/api/cierres-caja', [
+            'saldo_final' => 100.00,
+            'es_cierre_dia' => 'tal vez',
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['es_cierre_dia']);
 
         $this->assertDatabaseCount('cierres_caja', 0);
     }
@@ -810,7 +859,6 @@ class CierreCajaTest extends TestCase
         $this->abrirCaja($fecha);
 
         $this->postJson('/api/cierres-caja', [
-            'fecha' => $fecha,
             'saldo_final' => 100.00,
         ])->assertStatus(201);
 
@@ -827,27 +875,27 @@ class CierreCajaTest extends TestCase
     }
 
     /**
-     * Valida que consultar una fecha sin cierre responde 404 con el contrato de la API.
+     * Valida que consultar una fecha sin cierres responde una lista vacía con el contrato de la API.
      *
      * @autor  manuelmv15
      *
-     * @fecha  2026-10-19
+     * @fecha  2026-12-25
      *
-     * @módulo POS – US-POS-04 / RF-POS-002 (CC-43)
+     * @módulo POS – US-POS-04 / RF-POS-002
      *
      * @return void
      */
-    public function test_consultar_fecha_sin_cierre_devuelve_404(): void
+    public function test_consultar_fecha_sin_cierre_devuelve_lista_vacia(): void
     {
         $this->getJson('/api/cierres-caja/2026-09-21')
-            ->assertStatus(404)
-            ->assertJsonPath('status', 'error')
-            ->assertJsonStructure(['status', 'message', 'data']);
+            ->assertStatus(200)
+            ->assertJsonPath('status', 'ok')
+            ->assertJsonPath('data', []);
     }
 
     /**
-     * Valida que de noche el cierre usa la fecha de El Salvador y no la de UTC:
-     * a las 7:30 p. m. del 19 se puede cerrar el 19 y el 20 sigue siendo fecha futura.
+     * Valida que de noche el cierre queda con la fecha del turno en hora de El Salvador
+     * y no con la de UTC: a las 7:30 p. m. del 19 ya es 20 en UTC.
      *
      * @autor  manuelmv15
      *
@@ -861,19 +909,13 @@ class CierreCajaTest extends TestCase
     {
         Carbon::setTestNow(Carbon::parse('2026-10-19 19:30:00', 'America/El_Salvador'));
 
+        $this->abrirCaja(today()->toDateString(), 100.00);
         $this->crearDatosDia('2026-10-19', [[12.00, 'efectivo']], [], '19:00:00');
-        $this->abrirCaja('2026-10-19', 100.00);
 
         $this->postJson('/api/cierres-caja', [
-            'fecha' => '2026-10-20',
-            'saldo_final' => 112.00,
-        ])->assertStatus(422)
-            ->assertJsonValidationErrors(['fecha']);
-
-        $this->postJson('/api/cierres-caja', [
-            'fecha' => '2026-10-19',
             'saldo_final' => 112.00,
         ])->assertStatus(201)
+            ->assertJsonPath('data.fecha', '2026-10-19')
             ->assertJsonPath('data.total_ventas_efectivo', '12.00')
             ->assertJsonPath('data.diferencia', '0.00');
 
@@ -895,12 +937,11 @@ class CierreCajaTest extends TestCase
     {
         $fecha = '2026-09-21';
 
-        $this->crearDatosDia($fecha, [[20.00, 'efectivo']]);
         $this->abrirCaja($fecha, 80.00);
+        $this->crearDatosDia($fecha, [[20.00, 'efectivo']]);
 
         // Un saldo inicial enviado desde el cliente se ignora: no puede maquillar el cuadre
         $this->postJson('/api/cierres-caja', [
-            'fecha' => $fecha,
             'saldo_inicial' => 999.00,
             'saldo_final' => 100.00,
         ])->assertStatus(201)
@@ -910,25 +951,24 @@ class CierreCajaTest extends TestCase
     }
 
     /**
-     * Valida que no se puede cerrar la caja de un día que no tuvo apertura.
+     * Valida que no se puede cerrar si no hay un turno abierto.
      *
      * @autor  manuelmv15
      *
-     * @fecha  2026-10-19
+     * @fecha  2026-12-25
      *
-     * @módulo POS – US-POS-04 / RF-POS-002 (CC-43)
+     * @módulo POS – US-POS-04 / RF-POS-002
      *
      * @return void
      */
     public function test_cierre_sin_apertura_es_rechazado(): void
     {
         $this->postJson('/api/cierres-caja', [
-            'fecha' => '2026-09-21',
             'saldo_final' => 100.00,
         ])->assertStatus(422)
             ->assertJsonPath('status', 'error')
             ->assertJsonFragment([
-                'fecha' => ['Debes registrar la apertura de caja de esta fecha antes de cerrarla.'],
+                'caja' => ['No hay un turno de caja abierto para cerrar.'],
             ]);
 
         $this->assertDatabaseCount('cierres_caja', 0);

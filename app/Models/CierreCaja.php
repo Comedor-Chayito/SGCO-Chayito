@@ -16,7 +16,9 @@ class CierreCaja extends Model
 
     protected $fillable = [
         'usuario_id',
+        'apertura_caja_id',
         'fecha',
+        'es_cierre_dia',
         'saldo_inicial',
         'total_ventas_efectivo',
         'total_ventas_tarjeta',
@@ -43,6 +45,7 @@ class CierreCaja extends Model
     {
         return [
             'fecha' => 'date:Y-m-d',
+            'es_cierre_dia' => 'boolean',
             'saldo_inicial' => 'decimal:2',
             'total_ventas_efectivo' => 'decimal:2',
             'total_ventas_tarjeta' => 'decimal:2',
@@ -69,5 +72,21 @@ class CierreCaja extends Model
     public function usuario(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * Obtiene el turno (apertura) que cierra este registro.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo POS – RF-POS-002 / US-POS-04
+     *
+     * @return BelongsTo<AperturaCaja, CierreCaja>
+     */
+    public function apertura(): BelongsTo
+    {
+        return $this->belongsTo(AperturaCaja::class, 'apertura_caja_id');
     }
 }

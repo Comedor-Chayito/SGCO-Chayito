@@ -12,33 +12,50 @@ use Illuminate\Support\Collection;
 class MovimientoCajaService
 {
     /**
-     * Arma el resumen de caja de un día: estado, saldo inicial, ventas por método de pago,
-     * retiros, efectivo esperado en gaveta y la lista cronológica de movimientos.
+     * Inicializa el servicio con la consulta del estado de caja inyectada.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo POS – RF-POS-002 / US-POS-04
+     *
+     * @param  EstadoCajaService  $estadoCajaService  Servicio que sabe qué turno está abierto.
+     */
+    public function __construct(private readonly EstadoCajaService $estadoCajaService) {}
+
+    /**
+     * Arma el resumen del turno vigente de un día: estado, saldo inicial, ventas por método
+     * de pago, retiros, efectivo esperado en gaveta y la lista cronológica de movimientos.
+     * El turno vigente es el abierto o, si no hay, el último del día: el efectivo de la
+     * gaveta es por turno, no por día.
      * Efectivo esperado = Saldo Inicial + Ventas en Efectivo − Retiros.
      *
      * @autor  manuelmv15
      *
-     * @fecha  2026-11-18
+     * @fecha  2026-12-25
      *
      * @módulo POS – RF-POS-002 / US-POS-04
      *
      * @param  string|null  $fecha  Día comercial (YYYY-MM-DD); por defecto hoy.
-     * @return array Resumen con 'fecha', 'estado', 'totales' y 'movimientos'.
+     * @return array Resumen con 'fecha', 'estado', 'turno', 'totales' y 'movimientos'.
      */
-    public function resumenDelDia(?string $fecha = null): array
+    public function resumenDelTurno(?string $fecha = null): array
     {
-        $dia = $fecha === null ? today() : Carbon::parse($fecha);
-        $inicioDia = $dia->copy()->startOfDay();
-        $finDia = $dia->copy()->endOfDay();
+        $dia = $fecha === null ? today()->toDateString() : Carbon::parse($fecha)->toDateString();
+        $apertura = $this->turnoVigente($dia);
+        $cierre = $apertura?->cierre;
 
-        $apertura = AperturaCaja::with('usuario:id,name')->whereDate('fecha', $dia)->first();
-        $cierre = CierreCaja::with('usuario:id,name')->whereDate('fecha', $dia)->first();
-        $ventas = Venta::with('usuario:id,name')
-            ->whereBetween('created_at', [$inicioDia, $finDia])
-            ->get(['id', 'comanda_id', 'usuario_id', 'total', 'metodo_pago', 'created_at']);
-        $retiros = RetiroParcial::with('usuario:id,name')
-            ->whereBetween('created_at', [$inicioDia, $finDia])
-            ->get(['id', 'usuario_id', 'monto', 'motivo', 'created_at']);
+        $ventas = $apertura
+            ? Venta::with('usuario:id,name')
+                ->where('apertura_caja_id', $apertura->id)
+                ->get(['id', 'comanda_id', 'usuario_id', 'total', 'metodo_pago', 'created_at'])
+            : collect();
+        $retiros = $apertura
+            ? RetiroParcial::with('usuario:id,name')
+                ->where('apertura_caja_id', $apertura->id)
+                ->get(['id', 'usuario_id', 'monto', 'motivo', 'created_at'])
+            : collect();
 
         $ventasPorMetodo = [];
         foreach (Venta::METODOS_PAGO as $metodo) {
@@ -55,8 +72,14 @@ class MovimientoCajaService
         );
 
         return [
-            'fecha' => $dia->toDateString(),
-            'estado' => $cierre ? 'cerrada' : ($apertura ? 'abierta' : 'sin_abrir'),
+            'fecha' => $dia,
+            'estado' => $this->estado($dia, $apertura),
+            'turno' => $apertura ? [
+                'id' => $apertura->id,
+                'cajera' => $apertura->usuario?->name,
+                'abierto_a' => $apertura->created_at->toIso8601String(),
+                'cerrado_a' => $cierre?->created_at->toIso8601String(),
+            ] : null,
             'totales' => [
                 'saldo_inicial' => $saldoInicial,
                 'ventas_por_metodo' => $ventasPorMetodo,
@@ -70,6 +93,51 @@ class MovimientoCajaService
     }
 
     /**
+     * Devuelve el turno que interesa ver en un día: el abierto si es de ese día, o el
+     * último que se abrió ese día.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo POS – RF-POS-002 / US-POS-04
+     *
+     * @param  string  $dia  Día comercial (YYYY-MM-DD).
+     * @return AperturaCaja|null Turno con su cajera y su cierre, o null si el día no tuvo turnos.
+     */
+    private function turnoVigente(string $dia): ?AperturaCaja
+    {
+        return AperturaCaja::with(['usuario:id,name', 'cierre.usuario:id,name'])
+            ->whereDate('fecha', $dia)
+            ->latest('id')
+            ->first();
+    }
+
+    /**
+     * Traduce el turno vigente al estado de la caja: sin abrir, abierta, turno cerrado
+     * (esperando a la siguiente cajera) o cerrada (cierre del día registrado).
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo POS – RF-POS-002 / US-POS-04
+     *
+     * @param  string  $dia  Día comercial (YYYY-MM-DD).
+     * @param  AperturaCaja|null  $apertura  Turno vigente del día.
+     * @return string sin_abrir, abierta, turno_cerrado o cerrada.
+     */
+    private function estado(string $dia, ?AperturaCaja $apertura): string
+    {
+        return match (true) {
+            $this->estadoCajaService->diaCerrado($dia) => 'cerrada',
+            $apertura === null => 'sin_abrir',
+            $apertura->cierre === null => 'abierta',
+            default => 'turno_cerrado',
+        };
+    }
+
+    /**
      * Une apertura, ventas, retiros y cierre en una sola lista ordenada por hora.
      *
      * @autor  manuelmv15
@@ -78,10 +146,10 @@ class MovimientoCajaService
      *
      * @módulo POS – RF-POS-002 / US-POS-04
      *
-     * @param  AperturaCaja|null  $apertura  Apertura del día, si existe.
-     * @param  CierreCaja|null  $cierre  Cierre del día, si existe.
-     * @param  Collection  $ventas  Ventas del día con su cajero.
-     * @param  Collection  $retiros  Retiros del día con su usuario.
+     * @param  AperturaCaja|null  $apertura  Apertura del turno, si existe.
+     * @param  CierreCaja|null  $cierre  Cierre del turno, si existe.
+     * @param  Collection  $ventas  Ventas del turno con su cajero.
+     * @param  Collection  $retiros  Retiros del turno con su usuario.
      * @return array<int, array{tipo: string, hora: string, descripcion: string, monto: float, usuario: string|null}>
      */
     private function listarMovimientos(
@@ -96,7 +164,7 @@ class MovimientoCajaService
             $movimientos->push($this->movimiento(
                 'apertura',
                 $apertura->created_at,
-                'Apertura de caja (saldo inicial)',
+                'Apertura del turno (saldo inicial)',
                 (float) $apertura->saldo_inicial,
                 $apertura->usuario?->name,
             ));
@@ -127,7 +195,7 @@ class MovimientoCajaService
             $movimientos->push($this->movimiento(
                 'cierre',
                 $cierre->created_at,
-                'Cierre de caja (saldo final contado)',
+                'Cierre del turno (saldo final contado)',
                 (float) $cierre->saldo_final,
                 $cierre->usuario?->name,
             ));

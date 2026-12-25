@@ -209,6 +209,7 @@ class AgregarItemsComandaTest extends TestCase
         CierreCaja::create([
             'usuario_id' => $this->mesero->id,
             'fecha' => today()->toDateString(),
+            'es_cierre_dia' => true,
             'saldo_inicial' => 0,
             'total_ventas_efectivo' => 0,
             'total_ventas_tarjeta' => 0,

@@ -20,7 +20,8 @@ use Tests\TestCase;
  * Diferencia = Venta del Día − Ventas en efectivo (positivo sobrante, negativo faltante).
  *
  * Caja negra: 4 jornadas con cuadre exacto, sobrante, faltante y sin movimientos.
- * Caja blanca: 3 ejecuciones sobre comandas abiertas, métodos no efectivo y movimientos de otro día.
+ * Caja blanca: comandas abiertas (cierre del día y de turno), métodos no efectivo y movimientos
+ * de otro turno del mismo día.
  *
  * @autor  Jeferson De La Cruz
  *
@@ -35,6 +36,8 @@ class CuadreCajaTest extends TestCase
     private CierreCajaService $servicio;
 
     private User $cajero;
+
+    private AperturaCaja $turno;
 
     /**
      * Resuelve el servicio y autentica al cajero, que queda como actor en la bitácora del cierre.
@@ -111,13 +114,10 @@ class CuadreCajaTest extends TestCase
         }
 
         foreach ($retiros as $monto) {
-            RetiroParcial::create(['usuario_id' => $this->cajero->id, 'monto' => $monto, 'motivo' => 'Pago']);
+            $this->registrarRetiro($monto);
         }
 
-        $cierre = $this->servicio->cerrar(
-            ['fecha' => today()->toDateString(), 'saldo_final' => $saldoFinal],
-            $this->cajero->id
-        );
+        $cierre = $this->servicio->cerrar(['saldo_final' => $saldoFinal], $this->cajero);
 
         $this->assertSame($ventaDelDiaEsperada, $cierre->venta_del_dia);
         $this->assertSame($diferenciaEsperada, $cierre->diferencia);
@@ -125,11 +125,12 @@ class CuadreCajaTest extends TestCase
     }
 
     /**
-     * CB-CUA-01: rama de comandas abiertas; no se puede cerrar con una comanda pendiente y no se guarda cierre.
+     * CB-CUA-01: rama de comandas abiertas; el cierre del día no procede con una comanda pendiente
+     * y no se guarda cierre.
      *
-     * @autor  Jeferson De La Cruz
+     * @autor  manuelmv15
      *
-     * @fecha  2026-11-27
+     * @fecha  2026-12-25
      *
      * @módulo POS – RF-POS-002 / CC-140
      *
@@ -146,13 +147,41 @@ class CuadreCajaTest extends TestCase
         ]);
 
         try {
-            $this->servicio->cerrar(['fecha' => today()->toDateString(), 'saldo_final' => 10], $this->cajero->id);
+            $this->servicio->cerrar(['saldo_final' => 10, 'es_cierre_dia' => true], $this->cajero);
             $this->fail('Se esperaba ValidationException por comanda abierta.');
         } catch (ValidationException $excepcion) {
             $this->assertStringContainsString("#{$pendiente->id}", $excepcion->errors()['caja'][0]);
         }
 
         $this->assertDatabaseCount('cierres_caja', 0);
+    }
+
+    /**
+     * CB-CUA-01b: rama de cierre de turno intermedio; la comanda pendiente no lo impide porque
+     * la cobra la cajera del siguiente turno.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo POS – RF-POS-002 / US-POS-04
+     *
+     * @return void
+     */
+    public function test_caja_blanca_comanda_abierta_no_impide_cierre_de_turno(): void
+    {
+        $this->abrirCaja(10.00);
+        Comanda::create([
+            'usuario_id' => $this->cajero->id,
+            'canal' => 'para_llevar',
+            'estado' => 'pendiente',
+            'subtotal' => 5.00,
+        ]);
+
+        $cierre = $this->servicio->cerrar(['saldo_final' => 10], $this->cajero);
+
+        $this->assertFalse($cierre->es_cierre_dia);
+        $this->assertSame($this->turno->id, $cierre->apertura_caja_id);
     }
 
     /**
@@ -174,10 +203,7 @@ class CuadreCajaTest extends TestCase
         $this->registrarVenta(20.00, 'tarjeta');
         $this->registrarVenta(5.00, 'transferencia');
 
-        $cierre = $this->servicio->cerrar(
-            ['fecha' => today()->toDateString(), 'saldo_final' => 10.00],
-            $this->cajero->id
-        );
+        $cierre = $this->servicio->cerrar(['saldo_final' => 10.00], $this->cajero);
 
         $this->assertSame('10.00', $cierre->total_ventas_efectivo);
         $this->assertSame('20.00', $cierre->total_ventas_tarjeta);
@@ -186,50 +212,50 @@ class CuadreCajaTest extends TestCase
     }
 
     /**
-     * CB-CUA-03: rama de filtro por fecha y apertura ausente; ventas y retiros de ayer no se suman
-     * y, sin apertura del día, el saldo inicial es cero.
+     * CB-CUA-03: rama de filtro por turno; las ventas y retiros del turno de la mañana no se
+     * suman al cierre de la tarde, aunque sean del mismo día.
      *
-     * @autor  Jeferson De La Cruz
+     * @autor  manuelmv15
      *
-     * @fecha  2026-11-27
+     * @fecha  2026-12-25
      *
-     * @módulo POS – RF-POS-002 / CC-140
+     * @módulo POS – RF-POS-002 / US-POS-04
      *
      * @return void
      */
-    public function test_caja_blanca_excluye_movimientos_de_otro_dia_sin_apertura(): void
+    public function test_caja_blanca_excluye_movimientos_de_otro_turno(): void
     {
-        $this->travel(-1)->days();
+        $this->abrirCaja(20.00);
         $this->registrarVenta(99.00, 'efectivo');
-        RetiroParcial::create(['usuario_id' => $this->cajero->id, 'monto' => 15.00, 'motivo' => 'Pago']);
-        $this->travelBack();
+        $this->registrarRetiro(15.00);
+        $this->servicio->cerrar(['saldo_final' => 104.00], $this->cajero);
 
-        $cierre = $this->servicio->cerrar(
-            ['fecha' => today()->toDateString(), 'saldo_final' => 0.00],
-            $this->cajero->id
-        );
+        $this->abrirCaja(30.00);
+        $this->registrarVenta(12.00, 'efectivo');
 
-        $this->assertSame('0.00', $cierre->saldo_inicial);
-        $this->assertSame('0.00', $cierre->total_ventas_efectivo);
+        $cierre = $this->servicio->cerrar(['saldo_final' => 42.00], $this->cajero);
+
+        $this->assertSame('30.00', $cierre->saldo_inicial);
+        $this->assertSame('12.00', $cierre->total_ventas_efectivo);
         $this->assertSame('0.00', $cierre->total_retiros);
         $this->assertSame('0.00', $cierre->diferencia);
     }
 
     /**
-     * Registra la apertura de caja de hoy con el saldo inicial indicado.
+     * Abre un turno de caja hoy con el saldo inicial indicado; queda como turno actual.
      *
-     * @autor  Jeferson De La Cruz
+     * @autor  manuelmv15
      *
-     * @fecha  2026-11-27
+     * @fecha  2026-12-25
      *
-     * @módulo POS – RF-POS-002 / CC-140
+     * @módulo POS – RF-POS-002 / US-POS-04
      *
      * @param  float  $saldoInicial  Saldo inicial de la gaveta.
      * @return void
      */
     private function abrirCaja(float $saldoInicial): void
     {
-        AperturaCaja::create([
+        $this->turno = AperturaCaja::create([
             'usuario_id' => $this->cajero->id,
             'fecha' => today()->toDateString(),
             'saldo_inicial' => $saldoInicial,
@@ -238,13 +264,14 @@ class CuadreCajaTest extends TestCase
     }
 
     /**
-     * Registra una venta cobrada (con su comanda pagada) por el total y método indicados.
+     * Registra en el turno actual una venta cobrada (con su comanda pagada) por el total y
+     * método indicados.
      *
-     * @autor  Jeferson De La Cruz
+     * @autor  manuelmv15
      *
-     * @fecha  2026-11-27
+     * @fecha  2026-12-25
      *
-     * @módulo POS – RF-POS-002 / CC-140
+     * @módulo POS – RF-POS-002 / US-POS-04
      *
      * @param  float  $total  Total cobrado.
      * @param  string  $metodoPago  efectivo, tarjeta o transferencia.
@@ -262,10 +289,33 @@ class CuadreCajaTest extends TestCase
         Venta::create([
             'comanda_id' => $comanda->id,
             'usuario_id' => $this->cajero->id,
+            'apertura_caja_id' => $this->turno->id,
             'total' => $total,
             'monto_recibido' => $total,
             'cambio' => 0,
             'metodo_pago' => $metodoPago,
+        ]);
+    }
+
+    /**
+     * Registra un retiro parcial en el turno actual.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo POS – RF-POS-002 / US-POS-04
+     *
+     * @param  float  $monto  Monto retirado.
+     * @return void
+     */
+    private function registrarRetiro(float $monto): void
+    {
+        RetiroParcial::create([
+            'usuario_id' => $this->cajero->id,
+            'apertura_caja_id' => $this->turno->id,
+            'monto' => $monto,
+            'motivo' => 'Pago',
         ]);
     }
 }

@@ -85,7 +85,7 @@ class FlujoComandaCobroCierreTest extends IntegracionTestCase
         $this->assertContratoOk($this->postJson('/api/retiros', ['monto' => 3.00, 'motivo' => 'Compra de hielo']), 201);
 
         $this->assertContratoOk($this->postJson('/api/cierres-caja', [
-            'fecha' => today()->toDateString(),
+            'es_cierre_dia' => true,
             'saldo_final' => 53.00,
         ]), 201)
             ->assertJsonPath('data.saldo_inicial', '50.00')
@@ -122,10 +122,10 @@ class FlujoComandaCobroCierreTest extends IntegracionTestCase
             'items' => [['platillo_id' => $pollo->id, 'cantidad' => 1]],
         ]), 201)->json('data.id');
 
-        // Cajero: intenta cerrar con la comanda pendiente
+        // Cajero: intenta el cierre del día con la comanda pendiente
         $this->como('cajero');
         $this->postJson('/api/cierres-caja', [
-            'fecha' => today()->toDateString(),
+            'es_cierre_dia' => true,
             'saldo_final' => 20.00,
         ])->assertStatus(422)->assertJsonValidationErrors(['caja']);
 

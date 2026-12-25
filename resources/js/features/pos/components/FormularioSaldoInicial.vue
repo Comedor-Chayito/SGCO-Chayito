@@ -1,12 +1,13 @@
 <script setup>
 /**
- * Formulario de saldo inicial de caja por denominación (CC-39).
- * Permite al cajero contar las piezas de billetes y monedas para calcular
- * en tiempo real el saldo inicial y registrar la apertura de caja del día.
- * Si ya se abrió caja hoy, muestra el arqueo inalterable registrado.
+ * Formulario de saldo inicial del turno por denominación (CC-39).
+ * Permite a la cajera contar las piezas de billetes y monedas para calcular en tiempo real
+ * el saldo inicial y abrir su turno. Si un turno anterior del día ya se cerró, muestra lo
+ * que dejó en la gaveta y si el conteo nuevo coincide. Con un turno abierto muestra el
+ * arqueo inalterable registrado; con el día cerrado, que ya no se abren más turnos.
  *
- * @autor  Equipo SGCO-Chayito
- * @fecha  2026-10-15
+ * @autor  manuelmv15
+ * @fecha  2026-12-25
  * @módulo POS – US-POS-04 / RF-POS-002 (CC-39)
  */
 import { ref, computed, onMounted } from 'vue';
@@ -24,9 +25,11 @@ import {
   Calendar,
   User,
   DollarSign,
+  History,
+  AlertTriangle,
 } from '@lucide/vue';
 import { toast } from 'vue-sonner';
-import { registrarAperturaCaja, obtenerAperturaTurno } from '@/features/pos/services/cajaService.js';
+import { registrarAperturaCaja, obtenerEstadoTurno } from '@/features/pos/services/cajaService.js';
 
 const emit = defineEmits(['apertura-registrada', 'cerrar']);
 
@@ -58,10 +61,12 @@ const cantidades = ref(
 const observaciones = ref('');
 const cargando = ref(false);
 const guardando = ref(false);
-const aperturaExistente = ref(null);
+const estadoTurno = ref(null);
 
-// La apertura sigue existiendo después del cierre: el backend indica si el turno ya cerró
-const cajaCerrada = computed(() => Boolean(aperturaExistente.value?.caja_cerrada));
+// Turno abierto (de esta cajera o de otra): mientras exista no se abre otro
+const aperturaExistente = computed(() => estadoTurno.value?.turno ?? null);
+const diaCerrado = computed(() => Boolean(estadoTurno.value?.dia_cerrado));
+const turnoAnterior = computed(() => estadoTurno.value?.turno_anterior ?? null);
 const pestanaActiva = ref('todos'); // 'todos' | 'billetes' | 'monedas'
 
 /**
@@ -142,6 +147,19 @@ const totalPiezas = computed(() => {
   return Object.values(cantidades.value).reduce((sum, cant) => sum + (Number(cant) || 0), 0);
 });
 
+// Conteo nuevo menos lo que dejó la cajera anterior: positivo sobra, negativo falta
+const diferenciaConTurnoAnterior = computed(() => {
+  if (!turnoAnterior.value) return null;
+  return Math.round((granTotal.value - Number(turnoAnterior.value.saldo_final)) * 100) / 100;
+});
+
+// Ya registrado el turno, la comparación sale del saldo que el backend guardó como anterior
+const diferenciaRegistrada = computed(() => {
+  const anterior = aperturaExistente.value?.saldo_turno_anterior;
+  if (anterior === null || anterior === undefined) return null;
+  return Math.round((Number(aperturaExistente.value.saldo_inicial) - Number(anterior)) * 100) / 100;
+});
+
 const denominacionesFiltradas = computed(() => {
   if (pestanaActiva.value === 'billetes') {
     return DENOMINACIONES_BASE.filter((d) => d.tipo === 'billete');
@@ -153,17 +171,17 @@ const denominacionesFiltradas = computed(() => {
 });
 
 /**
- * Consulta si ya existe apertura registrada hoy.
+ * Consulta el estado del turno: si hay uno abierto, si el día ya se cerró y lo que dejó
+ * el turno anterior.
  *
- * @autor  Equipo SGCO-Chayito
- * @fecha  2026-10-15
+ * @autor  manuelmv15
+ * @fecha  2026-12-25
  * @módulo POS – US-POS-04 (CC-39)
  */
-async function cargarAperturaHoy() {
+async function cargarEstadoTurno() {
   cargando.value = true;
   try {
-    const data = await obtenerAperturaTurno();
-    aperturaExistente.value = data;
+    estadoTurno.value = await obtenerEstadoTurno();
   } catch (error) {
     toast.error(
       error.response?.data?.message
@@ -200,8 +218,8 @@ async function guardarApertura() {
       observaciones: observaciones.value.trim() || null,
     });
 
-    aperturaExistente.value = resultado;
-    toast.success(`Apertura registrada con éxito: Saldo inicial $${Number(resultado.saldo_inicial).toFixed(2)}`);
+    estadoTurno.value = { ...estadoTurno.value, turno: resultado };
+    toast.success(`Turno abierto: saldo inicial $${Number(resultado.saldo_inicial).toFixed(2)}`);
     emit('apertura-registrada', resultado);
   } catch (error) {
     const msg = error.response?.data?.message || 'Error al registrar la apertura de caja.';
@@ -226,6 +244,35 @@ function formatearMoneda(valor) {
 }
 
 /**
+ * Formatea la diferencia con su signo: +$2.00 sobra, −$2.00 falta.
+ *
+ * @autor  manuelmv15
+ * @fecha  2026-12-25
+ * @módulo POS – US-POS-04 / RF-POS-002 (CC-39)
+ *
+ * @param   {number} valor Diferencia a formatear.
+ * @returns {string} Diferencia con signo y formato de moneda.
+ */
+function formatearDiferencia(valor) {
+  const signo = valor > 0 ? '+' : valor < 0 ? '−' : '';
+  return `${signo}${formatearMoneda(Math.abs(valor))}`;
+}
+
+/**
+ * Devuelve la hora local (HH:MM) de una fecha ISO.
+ *
+ * @autor  manuelmv15
+ * @fecha  2026-12-25
+ * @módulo POS – US-POS-04 / RF-POS-002 (CC-39)
+ *
+ * @param   {string} iso Fecha ISO 8601.
+ * @returns {string} Hora formateada.
+ */
+function formatearHora(iso) {
+  return new Date(iso).toLocaleTimeString('es-SV', { hour: '2-digit', minute: '2-digit' });
+}
+
+/**
  * Formatea fecha ISO para mostrar fecha y hora amigable.
  *
  * @autor  kristiankovic
@@ -244,7 +291,7 @@ function formatearFechaHora(iso) {
 }
 
 onMounted(() => {
-  cargarAperturaHoy();
+  cargarEstadoTurno();
 });
 </script>
 
@@ -263,7 +310,7 @@ onMounted(() => {
       </div>
 
       <div
-        v-if="aperturaExistente && cajaCerrada"
+        v-if="!aperturaExistente && diaCerrado"
         id="estado-caja"
         class="flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 py-1 rounded-full bg-rose-50 text-[#C62828] border border-rose-200 text-xs font-semibold"
       >
@@ -283,10 +330,10 @@ onMounted(() => {
     <!-- Cargando estado inicial -->
     <div v-if="cargando" class="flex-1 flex flex-col items-center justify-center p-8 gap-3 text-[#6B6B6B]">
       <Loader2 :size="32" class="animate-spin text-[#F26A21]" />
-      <span class="text-sm font-medium">Verificando apertura del turno...</span>
+      <span class="text-sm font-medium">Verificando el turno de caja...</span>
     </div>
 
-    <!-- VISTA 1: Caja ya abierta hoy (Modo Lectura / Bitácora Inalterable) -->
+    <!-- VISTA 1: Turno abierto (Modo Lectura / Bitácora Inalterable) -->
     <div v-else-if="aperturaExistente" class="flex-1 overflow-y-auto p-4 space-y-4">
       <div class="p-4 rounded-2xl bg-white border border-[#E5E0DB] shadow-xs space-y-3">
         <div class="flex items-start justify-between">
@@ -295,7 +342,7 @@ onMounted(() => {
             <span>{{ aperturaExistente.fecha }}</span>
           </div>
           <span class="text-xs font-semibold px-2 py-0.5 rounded-md bg-[#FAF7F4] border border-[#E5E0DB] text-[#3D3D3D]">
-            {{ cajaCerrada ? 'Turno cerrado' : 'Turno activo' }}
+            Turno activo
           </span>
         </div>
 
@@ -312,6 +359,25 @@ onMounted(() => {
             <span>Cajero: <strong class="text-[#3D3D3D]">{{ aperturaExistente.usuario?.name || 'Cajero' }}</strong></span>
           </div>
           <span>{{ formatearFechaHora(aperturaExistente.created_at) }}</span>
+        </div>
+
+        <div
+          v-if="diferenciaRegistrada !== null"
+          id="comparacion-turno-anterior"
+          class="flex items-start gap-2 p-2.5 rounded-lg border text-xs text-[#3D3D3D]"
+          :class="diferenciaRegistrada === 0 ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-200'"
+        >
+          <CheckCircle2 v-if="diferenciaRegistrada === 0" :size="15" class="shrink-0 text-[#2E7D4F]" />
+          <AlertTriangle v-else :size="15" class="shrink-0 text-[#E0A800]" />
+          <span v-if="diferenciaRegistrada === 0">
+            Coincide con lo que dejó el turno anterior
+            ({{ formatearMoneda(aperturaExistente.saldo_turno_anterior) }}).
+          </span>
+          <span v-else>
+            Diferencia de
+            <strong>{{ formatearDiferencia(diferenciaRegistrada) }}</strong>
+            con lo que dejó el turno anterior ({{ formatearMoneda(aperturaExistente.saldo_turno_anterior) }}).
+          </span>
         </div>
 
         <div v-if="aperturaExistente.observaciones" class="p-2.5 rounded-lg bg-[#FAF7F4] border border-[#E5E0DB] text-xs text-[#3D3D3D]">
@@ -358,7 +424,22 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- VISTA 2: Formulario activo para abrir caja por denominación -->
+    <!-- VISTA 2: Día cerrado, no se abren más turnos -->
+    <div
+      v-else-if="diaCerrado"
+      id="aviso-dia-cerrado"
+      class="flex-1 flex flex-col items-center justify-center gap-3 p-8 text-center"
+    >
+      <div class="w-12 h-12 rounded-2xl bg-rose-50 border border-rose-200 text-[#C62828] flex items-center justify-center">
+        <Lock :size="22" stroke-width="2.2" />
+      </div>
+      <p class="text-sm font-bold text-[#3D3D3D]">La caja de hoy ya se cerró</p>
+      <p class="text-xs text-[#6B6B6B] max-w-xs">
+        Se registró el cierre del último turno del día. No se pueden abrir más turnos hoy.
+      </p>
+    </div>
+
+    <!-- VISTA 3: Formulario activo para abrir el turno por denominación -->
     <div v-else class="flex-1 flex flex-col overflow-hidden">
       <!-- Tarjeta resumen superior con Gran Total -->
       <div class="p-4 bg-white border-b border-[#E5E0DB] shrink-0 space-y-3">
@@ -383,6 +464,37 @@ onMounted(() => {
           <span class="text-xs font-medium text-[#6B6B6B]">
             {{ totalPiezas }} {{ totalPiezas === 1 ? 'pieza' : 'piezas en total' }}
           </span>
+        </div>
+
+        <!-- Lo que dejó la cajera anterior: se cuenta de nuevo y se compara -->
+        <div
+          v-if="turnoAnterior"
+          id="aviso-turno-anterior"
+          class="p-2.5 rounded-xl border border-[#E5E0DB] bg-[#FAF7F4] text-xs text-[#3D3D3D] space-y-1.5"
+        >
+          <p class="flex items-start gap-1.5">
+            <History :size="14" class="shrink-0 mt-px text-[#2B6CB0]" />
+            <span>
+              {{ turnoAnterior.cajera || 'El turno anterior' }} cerró a las
+              {{ formatearHora(turnoAnterior.cerrado_a) }} y dejó
+              <strong>{{ formatearMoneda(turnoAnterior.saldo_final) }}</strong> en la gaveta.
+              Cuenta el efectivo de nuevo.
+            </span>
+          </p>
+          <p
+            v-if="granTotal > 0"
+            id="comparacion-conteo"
+            class="flex items-start gap-1.5 font-semibold"
+          >
+            <CheckCircle2 v-if="diferenciaConTurnoAnterior === 0" :size="14" class="shrink-0 mt-px text-[#2E7D4F]" />
+            <AlertTriangle v-else :size="14" class="shrink-0 mt-px text-[#E0A800]" />
+            <span v-if="diferenciaConTurnoAnterior === 0">Tu conteo coincide.</span>
+            <span v-else>
+              Tu conteo tiene una diferencia de
+              {{ formatearDiferencia(diferenciaConTurnoAnterior) }}.
+              Anota el motivo en observaciones.
+            </span>
+          </p>
         </div>
 
         <!-- Subtotales desglosados -->
@@ -523,7 +635,7 @@ onMounted(() => {
         >
           <Loader2 v-if="guardando" :size="18" class="animate-spin" />
           <CheckCircle2 v-else :size="18" stroke-width="2.5" />
-          <span>Confirmar Apertura ({{ formatearMoneda(granTotal) }})</span>
+          <span>Abrir mi turno ({{ formatearMoneda(granTotal) }})</span>
         </button>
       </footer>
     </div>

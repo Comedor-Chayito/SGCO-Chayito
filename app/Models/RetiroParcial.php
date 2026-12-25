@@ -11,6 +11,7 @@ class RetiroParcial extends Model
 
     protected $fillable = [
         'usuario_id',
+        'apertura_caja_id',
         'monto',
         'motivo',
     ];

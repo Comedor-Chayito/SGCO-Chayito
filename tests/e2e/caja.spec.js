@@ -107,7 +107,7 @@ test.describe('Caja - retiros y métodos de pago', () => {
 
     // Probar cambio a la pestaña de historial
     await page.locator('#tab-historial').click();
-    await expect(page.getByText('Historial de Cierres de Caja')).toBeVisible();
+    await expect(page.getByText('Historial de Cierres de Turno')).toBeVisible();
 
     // Regresar a pestaña de reporte
     await page.locator('#tab-reporte').click();
@@ -160,8 +160,13 @@ test.describe('Caja - comprobante junto a la lista de cuentas', () => {
     await page.route('**/api/auth/usuario', (route) => route.fulfill(responder({
       id: 4, name: 'Cajero E2E', rol: 'cajero', roles: [{ name: 'cajero' }],
     })));
+    // Turno abierto hoy: la fecha local del navegador es la misma que la del turno
+    const hoy = new Date().toLocaleDateString('en-CA');
     await page.route('**/api/aperturas-caja/turno*', (route) => route.fulfill(responder({
-      id: 1, caja_cerrada: false,
+      fecha: hoy,
+      turno: { id: 1, fecha: hoy, saldo_inicial: '20.00', usuario: { id: 4, name: 'Cajero E2E' } },
+      dia_cerrado: false,
+      turno_anterior: null,
     })));
   });
 

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api;
 
+use App\Models\AperturaCaja;
 use App\Models\CierreCaja;
 use App\Models\RetiroParcial;
 use App\Models\User;
@@ -175,6 +176,7 @@ class RetiroTest extends TestCase
         CierreCaja::create([
             'usuario_id' => $this->cajero->id,
             'fecha' => today()->toDateString(),
+            'es_cierre_dia' => true,
             'saldo_inicial' => 50.00,
             'saldo_final' => 80.00,
             'venta_del_dia' => 30.00,
@@ -190,36 +192,54 @@ class RetiroTest extends TestCase
     }
 
     /**
-     * Valida que el listado del turno trae los retiros de hoy de todos los usuarios, con su
-     * nombre, y deja fuera los de días anteriores: son los mismos que resta el cierre.
+     * Valida que el listado trae los retiros del turno abierto de todos los usuarios, con su
+     * nombre, y deja fuera los del turno anterior: son los mismos que restará su cierre.
      *
      * @autor  manuelmv15
      *
-     * @fecha  2026-11-18
+     * @fecha  2026-12-25
      *
      * @módulo POS – US-POS-03 / RF-POS-002 (CC-38)
      *
      * @return void
      */
-    public function test_listado_del_turno_incluye_retiros_de_hoy_de_todos_los_usuarios(): void
+    public function test_listado_del_turno_incluye_retiros_del_turno_de_todos_los_usuarios(): void
     {
         $otroCajero = User::factory()->create(['name' => 'Otro Cajero']);
 
-        $mioHoy = RetiroParcial::create([
+        $turnoAnterior = AperturaCaja::create([
             'usuario_id' => $this->cajero->id,
-            'monto' => 12.00,
-            'motivo' => 'Retiro de hoy',
+            'fecha' => today()->toDateString(),
+            'saldo_inicial' => 0,
+            'denominaciones' => [],
+        ]);
+        RetiroParcial::create([
+            'usuario_id' => $this->cajero->id,
+            'apertura_caja_id' => $turnoAnterior->id,
+            'monto' => 7.00,
+            'motivo' => 'Retiro del turno anterior',
+        ]);
+        CierreCaja::create([
+            'usuario_id' => $this->cajero->id,
+            'apertura_caja_id' => $turnoAnterior->id,
+            'fecha' => today()->toDateString(),
+            'saldo_inicial' => 0,
+            'saldo_final' => 0,
+            'venta_del_dia' => 7.00,
         ]);
 
-        $mioAyer = RetiroParcial::create([
+        $turno = $this->abrirCajaDelDia($this->cajero);
+
+        $mio = RetiroParcial::create([
             'usuario_id' => $this->cajero->id,
-            'monto' => 7.00,
-            'motivo' => 'Retiro de ayer',
+            'apertura_caja_id' => $turno->id,
+            'monto' => 12.00,
+            'motivo' => 'Retiro de este turno',
         ]);
-        $mioAyer->forceFill(['created_at' => now()->subDay()])->save();
 
         $deOtro = RetiroParcial::create([
             'usuario_id' => $otroCajero->id,
+            'apertura_caja_id' => $turno->id,
             'monto' => 3.00,
             'motivo' => 'Retiro de otro cajero',
         ]);
@@ -231,11 +251,32 @@ class RetiroTest extends TestCase
             ->assertJsonCount(2, 'data');
 
         $ids = collect($response->json('data'))->pluck('id')->all();
-        $this->assertEqualsCanonicalizing([$mioHoy->id, $deOtro->id], $ids);
+        $this->assertEqualsCanonicalizing([$mio->id, $deOtro->id], $ids);
 
         $retiroDeOtro = collect($response->json('data'))->firstWhere('id', $deOtro->id);
         $this->assertSame('Otro Cajero', $retiroDeOtro['usuario']['name']);
         $this->assertArrayNotHasKey('permisos', $retiroDeOtro['usuario']);
+    }
+
+    /**
+     * Valida que el retiro queda ligado al turno abierto, para que lo reste su cierre.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo POS – US-POS-03 / RF-POS-002 (CC-38)
+     *
+     * @return void
+     */
+    public function test_retiro_queda_ligado_al_turno_abierto(): void
+    {
+        $turno = $this->abrirCajaDelDia($this->cajero);
+
+        $this->postJson('/api/retiros', ['monto' => 5.00, 'motivo' => 'Caja fuerte'])
+            ->assertStatus(201);
+
+        $this->assertDatabaseHas('retiros_parciales', ['apertura_caja_id' => $turno->id, 'monto' => 5.00]);
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api;
 
+use App\Models\AperturaCaja;
 use App\Models\CierreCaja;
 use App\Models\Comanda;
 use App\Models\Platillo;
@@ -13,9 +14,10 @@ use Tests\Concerns\AbreCajaDelDia;
 use Tests\TestCase;
 
 /**
- * Pruebas de la validación del estado de la caja: no se cobra ni se retira sin apertura
- * o con la caja cerrada, no se toman comandas tras el cierre, "pagada" solo se alcanza
- * cobrando y no se cierra con comandas sin cobrar.
+ * Pruebas de la validación del estado de la caja: no se cobra ni se retira sin turno
+ * abierto o con la caja cerrada, no se toman comandas tras el cierre del día, "pagada" solo
+ * se alcanza cobrando, el cierre del día no procede con comandas sin cobrar y las cuentas
+ * abiertas pasan de un turno al siguiente.
  */
 class EstadoCajaTest extends TestCase
 {
@@ -95,6 +97,7 @@ class EstadoCajaTest extends TestCase
         CierreCaja::create([
             'usuario_id' => $this->cajero->id,
             'fecha' => today()->toDateString(),
+            'es_cierre_dia' => true,
             'saldo_inicial' => 0,
             'total_ventas_efectivo' => 0,
             'total_ventas_tarjeta' => 0,
@@ -280,7 +283,7 @@ class EstadoCajaTest extends TestCase
         $lista = $this->crearComanda('lista');
 
         $respuesta = $this->postJson('/api/cierres-caja', [
-            'fecha' => today()->toDateString(),
+            'es_cierre_dia' => true,
             'saldo_final' => 0,
         ]);
 
@@ -308,7 +311,7 @@ class EstadoCajaTest extends TestCase
         $antigua->forceFill(['created_at' => now()->subDay()])->save();
 
         $this->postJson('/api/cierres-caja', [
-            'fecha' => today()->toDateString(),
+            'es_cierre_dia' => true,
             'saldo_final' => 0,
         ])->assertStatus(422)->assertJsonValidationErrors(['caja']);
     }
@@ -331,8 +334,102 @@ class EstadoCajaTest extends TestCase
         $this->crearComanda('cancelada');
 
         $this->postJson('/api/cierres-caja', [
-            'fecha' => today()->toDateString(),
+            'es_cierre_dia' => true,
             'saldo_final' => 0,
         ])->assertStatus(201);
+    }
+
+    /**
+     * Valida que una cuenta abierta en el turno de la mañana sigue abierta tras el cierre de
+     * ese turno y, cobrada en la tarde, cuenta para la cajera de la tarde.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo POS – RF-POS-002 / US-POS-04
+     *
+     * @return void
+     */
+    public function test_cuenta_abierta_pasa_al_siguiente_turno(): void
+    {
+        $manana = $this->abrirCajaDelDia($this->cajero, 20.00);
+        $cuenta = $this->crearComanda('pendiente');
+
+        $this->postJson('/api/cierres-caja', ['saldo_final' => 20.00])
+            ->assertStatus(201)
+            ->assertJsonPath('data.total_ventas_efectivo', '0.00');
+
+        $cajeraTarde = User::factory()->create();
+        $cajeraTarde->assignRole('cajero');
+        Sanctum::actingAs($cajeraTarde);
+        $tarde = $this->abrirCajaDelDia($cajeraTarde, 20.00);
+
+        $this->postJson('/api/cobros', ['comanda_id' => $cuenta->id, 'monto_recibido' => 1.00])
+            ->assertStatus(201);
+
+        $this->assertDatabaseHas('ventas', ['comanda_id' => $cuenta->id, 'apertura_caja_id' => $tarde->id]);
+        $this->assertDatabaseMissing('ventas', ['apertura_caja_id' => $manana->id]);
+
+        $this->postJson('/api/cierres-caja', ['saldo_final' => 21.00, 'es_cierre_dia' => true])
+            ->assertStatus(201)
+            ->assertJsonPath('data.total_ventas_efectivo', '1.00')
+            ->assertJsonPath('data.diferencia', '0.00');
+    }
+
+    /**
+     * Valida que entre un turno cerrado y el siguiente no se cobra, pero sí se toman comandas.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo POS – RF-POS-002 / US-POS-04
+     *
+     * @return void
+     */
+    public function test_entre_turnos_no_se_cobra_pero_si_se_toman_comandas(): void
+    {
+        $this->abrirCajaDelDia($this->cajero);
+        $this->postJson('/api/cierres-caja', ['saldo_final' => 0])->assertStatus(201);
+        $comanda = $this->crearComanda();
+
+        $this->postJson('/api/cobros', ['comanda_id' => $comanda->id, 'monto_recibido' => 5])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.caja.0', 'No hay un turno de caja abierto. Registra la apertura de tu turno antes de continuar.');
+
+        $this->postJson('/api/comandas', [
+            'canal' => 'para_llevar',
+            'items' => [['platillo_id' => $this->platillo->id, 'cantidad' => 1]],
+        ])->assertStatus(201);
+    }
+
+    /**
+     * Valida que un turno de ayer que quedó abierto impide cobrar hoy hasta que se cierre.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo POS – RF-POS-002 / US-POS-04
+     *
+     * @return void
+     */
+    public function test_turno_de_ayer_sin_cerrar_impide_cobrar_hoy(): void
+    {
+        AperturaCaja::create([
+            'usuario_id' => $this->cajero->id,
+            'fecha' => today()->subDay()->toDateString(),
+            'saldo_inicial' => 0,
+            'denominaciones' => [],
+        ]);
+        $comanda = $this->crearComanda();
+
+        $respuesta = $this->postJson('/api/cobros', ['comanda_id' => $comanda->id, 'monto_recibido' => 5])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['caja']);
+
+        $this->assertStringContainsString(today()->subDay()->toDateString(), $respuesta->json('errors.caja.0'));
+        $this->assertDatabaseCount('ventas', 0);
     }
 }

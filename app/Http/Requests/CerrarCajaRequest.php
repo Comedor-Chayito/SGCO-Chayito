@@ -22,13 +22,14 @@ class CerrarCajaRequest extends FormRequest
     }
 
     /**
-     * Reglas de validación para el cierre de caja.
-     * Los totales de ventas y retiros se calculan en el servicio, no se reciben del frontend,
-     * y el saldo inicial se toma de la apertura del día, que debe existir (CC-39).
+     * Reglas de validación para el cierre del turno abierto.
+     * El turno lo determina el servicio (solo hay uno abierto); los totales de ventas y
+     * retiros se calculan allí y el saldo inicial sale de la apertura del turno (CC-39).
+     * es_cierre_dia marca el último turno del día: después no se abren más.
      *
-     * @autor  Jeferson De La Cruz
+     * @autor  manuelmv15
      *
-     * @fecha  2026-09-22
+     * @fecha  2026-12-25
      *
      * @módulo POS – RF-POS-002 / CC-41
      *
@@ -37,16 +38,9 @@ class CerrarCajaRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'fecha' => [
-                'bail',
-                'required',
-                'date',
-                'before_or_equal:today',
-                'unique:cierres_caja,fecha',
-                'exists:aperturas_caja,fecha',
-            ],
             'saldo_final' => ['required', 'numeric', 'min:0'],
             'observaciones' => ['nullable', 'string', 'max:500'],
+            'es_cierre_dia' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -64,15 +58,11 @@ class CerrarCajaRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'fecha.required' => 'La fecha del cierre es obligatoria.',
-            'fecha.date' => 'La fecha debe tener un formato válido.',
-            'fecha.before_or_equal' => 'No se puede registrar un cierre para una fecha futura.',
-            'fecha.unique' => 'Ya existe un cierre registrado para esta fecha.',
-            'fecha.exists' => 'Debes registrar la apertura de caja de esta fecha antes de cerrarla.',
             'saldo_final.required' => 'El saldo final es obligatorio.',
             'saldo_final.numeric' => 'El saldo final debe ser un valor numérico.',
             'saldo_final.min' => 'El saldo final no puede ser negativo.',
             'observaciones.max' => 'Las observaciones no pueden exceder 500 caracteres.',
+            'es_cierre_dia.boolean' => 'Indica con sí o no si es el último turno del día.',
         ];
     }
 }

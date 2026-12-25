@@ -23,48 +23,52 @@ class CierreCajaController extends Controller
     public function __construct(private readonly CierreCajaService $cierreCajaService) {}
 
     /**
-     * Ejecuta el cierre diario de caja y genera la bitácora inalterable.
+     * Cierra el turno de caja abierto y genera la bitácora inalterable.
      *
-     * @autor  Jeferson De La Cruz
+     * @autor  manuelmv15
      *
-     * @fecha  2026-09-22
+     * @fecha  2026-12-25
      *
-     * @módulo POS – RF-POS-002 / CC-41
+     * @módulo POS – RF-POS-002 / US-POS-04
      *
      * @param  CerrarCajaRequest  $request  Datos validados del cierre.
      * @return JsonResponse Respuesta estructurada con el cierre creado (201).
      */
     public function cerrar(CerrarCajaRequest $request): JsonResponse
     {
-        $cierre = $this->cierreCajaService->cerrar($request->validated(), $request->user()->id);
+        $cierre = $this->cierreCajaService->cerrar($request->validated(), $request->user());
 
         return response()->json([
             'status' => 'ok',
-            'message' => 'Caja cerrada correctamente.',
+            'message' => $cierre->es_cierre_dia
+                ? 'Caja del día cerrada correctamente.'
+                : 'Turno cerrado correctamente.',
             'data' => $cierre,
         ], 201);
     }
 
     /**
-     * Devuelve el registro de cierre de caja para una fecha específica.
+     * Devuelve los cierres de turno de una fecha, del primero al último del día.
      *
-     * @autor  Jeferson De La Cruz
+     * @autor  manuelmv15
      *
-     * @fecha  2026-09-22
+     * @fecha  2026-12-25
      *
-     * @módulo POS – RF-POS-002 / CC-41
+     * @módulo POS – RF-POS-002 / US-POS-04
      *
-     * @param  string  $fecha  Fecha del cierre en formato Y-m-d.
-     * @return JsonResponse Respuesta estructurada con los datos del cierre (200).
+     * @param  string  $fecha  Fecha de los cierres en formato Y-m-d.
+     * @return JsonResponse Respuesta estructurada con la lista de cierres, vacía si no hay (200).
      */
     public function mostrar(string $fecha): JsonResponse
     {
-        $cierre = $this->cierreCajaService->obtenerCierre($fecha);
+        $cierres = $this->cierreCajaService->cierresDelDia($fecha);
 
         return response()->json([
             'status' => 'ok',
-            'message' => 'Cierre de caja obtenido.',
-            'data' => $cierre,
+            'message' => $cierres->isEmpty()
+                ? 'No hay cierres registrados en esta fecha.'
+                : 'Cierres del día obtenidos.',
+            'data' => $cierres,
         ]);
     }
 

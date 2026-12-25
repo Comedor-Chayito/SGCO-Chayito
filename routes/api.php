@@ -85,7 +85,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/aperturas-caja/turno', [AperturaCajaController::class, 'obtenerDelTurno']);
         Route::post('/aperturas-caja', [AperturaCajaController::class, 'store']);
 
-        // Cierre diario y cuadre de caja (CC-41 / US-POS-04)
+        // Cierre de cada turno de caja y cuadre (CC-41 / US-POS-04)
         Route::post('/cierres-caja', [CierreCajaController::class, 'cerrar']);
         Route::get('/cierres-caja', [CierreCajaController::class, 'historial']);
         Route::get('/cierres-caja/{fecha}', [CierreCajaController::class, 'mostrar']);

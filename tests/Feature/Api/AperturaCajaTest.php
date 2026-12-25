@@ -105,135 +105,170 @@ class AperturaCajaTest extends TestCase
     }
 
     /**
-     * Valida que no se permite registrar una segunda apertura en la misma fecha.
+     * Valida que no se abre un turno mientras otro sigue abierto: hay una sola gaveta.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo POS – US-POS-04 / RF-POS-002
+     *
+     * @return void
      */
-    public function test_no_permite_duplicar_apertura_en_la_misma_fecha(): void
+    public function test_no_permite_abrir_turno_con_otro_abierto(): void
     {
-        AperturaCaja::create([
-            'usuario_id' => $this->cajero->id,
-            'fecha' => today()->toDateString(),
-            'saldo_inicial' => 100.00,
-            'denominaciones' => [
-                ['denominacion' => 50, 'tipo' => 'billete', 'cantidad' => 2, 'subtotal' => 100.00],
-            ],
-        ]);
+        $this->abrirTurno($this->cajero, 100.00);
 
-        $payload = [
-            'fecha' => today()->toDateString(),
+        $otraCajera = User::factory()->create(['name' => 'Cajera Tarde']);
+        $otraCajera->assignRole('cajero');
+        Sanctum::actingAs($otraCajera);
+
+        $response = $this->postJson('/api/aperturas-caja', [
             'denominaciones' => [
                 ['denominacion' => 20, 'tipo' => 'billete', 'cantidad' => 5],
             ],
-        ];
+        ]);
 
-        $response = $this->postJson('/api/aperturas-caja', $payload);
-
-        $response->assertStatus(422)
-            ->assertJsonValidationErrors(['fecha']);
+        $response->assertStatus(422)->assertJsonValidationErrors(['caja']);
+        $this->assertStringContainsString('Ya hay un turno abierto de '.$this->cajero->name, $response->json('message'));
+        $this->assertDatabaseCount('aperturas_caja', 1);
     }
 
     /**
-     * Valida que no se permite registrar apertura si la caja de hoy ya fue cerrada.
+     * Valida que, cerrado el turno de la mañana, la cajera de la tarde abre el suyo contando
+     * de nuevo y la respuesta trae el saldo que dejó la anterior para compararlo.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo POS – US-POS-04 / RF-POS-002
+     *
+     * @return void
+     */
+    public function test_permite_segundo_turno_tras_cerrar_el_primero(): void
+    {
+        $manana = $this->abrirTurno($this->cajero, 50.00);
+        $this->cerrarTurno($manana, 75.00);
+
+        $cajeraTarde = User::factory()->create();
+        $cajeraTarde->assignRole('cajero');
+        Sanctum::actingAs($cajeraTarde);
+
+        $this->postJson('/api/aperturas-caja', [
+            'denominaciones' => [
+                ['denominacion' => 20, 'tipo' => 'billete', 'cantidad' => 3],
+                ['denominacion' => 10, 'tipo' => 'billete', 'cantidad' => 1],
+            ],
+        ])->assertStatus(201)
+            ->assertJsonPath('data.usuario_id', $cajeraTarde->id)
+            ->assertJsonPath('data.saldo_inicial', '70.00')
+            ->assertJsonPath('data.saldo_turno_anterior', 75);
+
+        $this->assertDatabaseCount('aperturas_caja', 2);
+    }
+
+    /**
+     * Valida que no se abre otro turno después del cierre del día.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo POS – US-POS-04 / RF-POS-002
+     *
+     * @return void
      */
     public function test_no_permite_apertura_si_la_caja_del_dia_ya_fue_cerrada(): void
     {
-        CierreCaja::create([
-            'usuario_id' => $this->cajero->id,
-            'fecha' => today()->toDateString(),
-            'saldo_inicial' => 50.00,
-            'total_ventas_efectivo' => 100.00,
-            'total_ventas_transferencia' => 0.00,
-            'total_retiros' => 20.00,
-            'saldo_final' => 130.00,
-            'venta_del_dia' => 100.00,
-            'diferencia' => 0.00,
-        ]);
+        $turno = $this->abrirTurno($this->cajero, 50.00);
+        $this->cerrarTurno($turno, 130.00, true);
 
-        $payload = [
+        $response = $this->postJson('/api/aperturas-caja', [
             'fecha' => today()->toDateString(),
             'denominaciones' => [
                 ['denominacion' => 50, 'tipo' => 'billete', 'cantidad' => 1],
             ],
-        ];
-
-        $response = $this->postJson('/api/aperturas-caja', $payload);
-
-        $response->assertStatus(422)
-            ->assertJsonValidationErrors(['caja']);
-    }
-
-    /**
-     * Valida que el cajero puede consultar la apertura del turno actual.
-     */
-    public function test_cajero_obtiene_apertura_del_turno_actual(): void
-    {
-        $apertura = AperturaCaja::create([
-            'usuario_id' => $this->cajero->id,
-            'fecha' => today()->toDateString(),
-            'saldo_inicial' => 150.00,
-            'denominaciones' => [
-                ['denominacion' => 50, 'tipo' => 'billete', 'cantidad' => 3, 'subtotal' => 150.00],
-            ],
-            'observaciones' => 'Turno mañana',
         ]);
 
-        $response = $this->getJson('/api/aperturas-caja/turno');
-
-        $response->assertStatus(200)
-            ->assertJson([
-                'status' => 'ok',
-                'message' => 'Apertura de caja obtenida.',
-                'data' => [
-                    'id' => $apertura->id,
-                    'saldo_inicial' => '150.00',
-                    'observaciones' => 'Turno mañana',
-                    'caja_cerrada' => false,
-                ],
-            ]);
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['caja'])
+            ->assertJsonPath('message', 'La caja de esta fecha ya fue cerrada; no se puede abrir otro turno.');
     }
 
     /**
-     * Valida que la apertura consultada indica que la caja ya se cerró cuando existe
-     * el cierre del día, para que el panel no muestre "Caja Abierta".
+     * Valida que el cajero consulta el turno abierto; en el primer turno no hay anterior.
      *
      * @autor  manuelmv15
      *
-     * @fecha  2026-10-19
+     * @fecha  2026-12-25
      *
-     * @módulo POS – US-POS-04 / RF-POS-002 (CC-43)
+     * @módulo POS – US-POS-04 / RF-POS-002
      *
      * @return void
      */
-    public function test_apertura_indica_caja_cerrada_tras_el_cierre(): void
+    public function test_cajero_obtiene_el_turno_abierto(): void
     {
-        $hoy = today()->toDateString();
-
-        AperturaCaja::create([
-            'usuario_id' => $this->cajero->id,
-            'fecha' => $hoy,
-            'saldo_inicial' => 50.00,
-            'denominaciones' => [
-                ['denominacion' => 50, 'tipo' => 'billete', 'cantidad' => 1, 'subtotal' => 50.00],
-            ],
-        ]);
+        $apertura = $this->abrirTurno($this->cajero, 150.00, 'Turno mañana');
 
         $this->getJson('/api/aperturas-caja/turno')
             ->assertStatus(200)
-            ->assertJsonPath('data.caja_cerrada', false);
+            ->assertJson([
+                'status' => 'ok',
+                'message' => 'Hay un turno de caja abierto.',
+                'data' => [
+                    'fecha' => today()->toDateString(),
+                    'turno' => [
+                        'id' => $apertura->id,
+                        'saldo_inicial' => '150.00',
+                        'observaciones' => 'Turno mañana',
+                        'saldo_turno_anterior' => null,
+                        'usuario' => ['id' => $this->cajero->id],
+                    ],
+                    'dia_cerrado' => false,
+                    'turno_anterior' => null,
+                ],
+            ])
+            ->assertJsonMissingPath('data.turno.usuario.roles');
+    }
 
-        CierreCaja::create([
-            'usuario_id' => $this->cajero->id,
-            'fecha' => $hoy,
-            'saldo_inicial' => 50.00,
-            'total_ventas_efectivo' => 0.00,
-            'total_retiros' => 0.00,
-            'saldo_final' => 50.00,
-            'venta_del_dia' => 0.00,
-            'diferencia' => 0.00,
-        ]);
+    /**
+     * Valida el estado del turno entre turnos y tras el cierre del día: sin turno abierto,
+     * con el saldo que dejó la cajera saliente y, al final, el día cerrado.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo POS – US-POS-04 / RF-POS-002
+     *
+     * @return void
+     */
+    public function test_estado_del_turno_entre_turnos_y_tras_el_cierre_del_dia(): void
+    {
+        $manana = $this->abrirTurno($this->cajero, 50.00);
+        $this->cerrarTurno($manana, 64.25);
 
         $this->getJson('/api/aperturas-caja/turno')
             ->assertStatus(200)
-            ->assertJsonPath('data.caja_cerrada', true);
+            ->assertJsonPath('message', 'No hay un turno de caja abierto.')
+            ->assertJsonPath('data.turno', null)
+            ->assertJsonPath('data.dia_cerrado', false)
+            ->assertJsonPath('data.turno_anterior.saldo_final', 64.25)
+            ->assertJsonPath('data.turno_anterior.cajera', $this->cajero->name);
+
+        $tarde = $this->abrirTurno($this->cajero, 64.25);
+
+        $this->getJson('/api/aperturas-caja/turno')
+            ->assertJsonPath('data.turno.id', $tarde->id)
+            ->assertJsonPath('data.turno.saldo_turno_anterior', 64.25);
+
+        $this->cerrarTurno($tarde, 90.00, true);
+
+        $this->getJson('/api/aperturas-caja/turno')
+            ->assertJsonPath('data.turno', null)
+            ->assertJsonPath('data.dia_cerrado', true)
+            ->assertJsonPath('data.turno_anterior.saldo_final', 90);
     }
 
     /**
@@ -252,5 +287,59 @@ class AperturaCajaTest extends TestCase
         $response = $this->postJson('/api/aperturas-caja', $payload);
 
         $response->assertStatus(403);
+    }
+
+    /**
+     * Abre un turno hoy para la cajera indicada, sin pasar por la API.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo POS – US-POS-04 / RF-POS-002
+     *
+     * @param  User  $cajera  Quien abre el turno.
+     * @param  float  $saldoInicial  Saldo inicial contado.
+     * @param  string|null  $observaciones  Observaciones de la apertura.
+     * @return AperturaCaja Turno abierto.
+     */
+    private function abrirTurno(User $cajera, float $saldoInicial, ?string $observaciones = null): AperturaCaja
+    {
+        return AperturaCaja::create([
+            'usuario_id' => $cajera->id,
+            'fecha' => today()->toDateString(),
+            'saldo_inicial' => $saldoInicial,
+            'denominaciones' => [
+                ['denominacion' => $saldoInicial, 'tipo' => 'billete', 'cantidad' => 1, 'subtotal' => $saldoInicial],
+            ],
+            'observaciones' => $observaciones,
+        ]);
+    }
+
+    /**
+     * Registra el cierre de un turno con el saldo final contado, sin pasar por la API.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo POS – US-POS-04 / RF-POS-002
+     *
+     * @param  AperturaCaja  $turno  Turno a cerrar.
+     * @param  float  $saldoFinal  Efectivo contado al cerrar.
+     * @param  bool  $esCierreDia  Si es el último turno del día.
+     * @return void
+     */
+    private function cerrarTurno(AperturaCaja $turno, float $saldoFinal, bool $esCierreDia = false): void
+    {
+        CierreCaja::create([
+            'usuario_id' => $turno->usuario_id,
+            'apertura_caja_id' => $turno->id,
+            'fecha' => $turno->fecha->toDateString(),
+            'es_cierre_dia' => $esCierreDia,
+            'saldo_inicial' => $turno->saldo_inicial,
+            'saldo_final' => $saldoFinal,
+            'venta_del_dia' => round($saldoFinal - (float) $turno->saldo_inicial, 2),
+        ]);
     }
 }

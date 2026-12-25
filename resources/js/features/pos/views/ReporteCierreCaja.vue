@@ -1,12 +1,12 @@
 <script setup>
 /**
- * Vista de Reporte de Cierre de Caja y Cuadre Diario (CC-42).
- * Permite ejecutar el cierre del turno comercial consolidando ventas y retiros,
- * visualizar el reporte de cuadre con desglose contable, e imprimirlo.
- * También permite consultar el historial de cierres previos.
+ * Vista de cierre de turno y cuadre de caja (CC-42).
+ * Cada cajera cierra su propio turno consolidando sus ventas y retiros; la del último
+ * turno marca además el cierre del día. Muestra los turnos cerrados de una fecha con su
+ * reporte de cuadre imprimible y el historial de cierres.
  *
- * @autor  Cristian Alexis
- * @fecha  2026-10-15
+ * @autor  manuelmv15
+ * @fecha  2026-12-25
  * @módulo POS – US-POS-04 / RF-POS-002 (CC-42)
  */
 import { ref, computed, onMounted } from 'vue';
@@ -21,6 +21,7 @@ import {
   XCircle,
   History,
   Lock,
+  LockOpen,
   FileText,
   RefreshCw,
   Receipt,
@@ -34,9 +35,9 @@ import {
 import { Toaster, toast } from 'vue-sonner';
 import {
   cerrarCaja,
-  obtenerCierre,
+  obtenerCierresDelDia,
   historialCierres,
-  obtenerAperturaTurno,
+  obtenerEstadoTurno,
 } from '@/features/pos/services/cajaService.js';
 
 const router = useRouter();
@@ -53,18 +54,24 @@ const fechaHoy = [
 ].join('-');
 const fechaSeleccionada = ref(fechaHoy);
 
-// Datos del cierre activo mostrado
+// Turnos cerrados de la fecha seleccionada y el que se muestra (null = formulario de cierre)
+const cierresDelDia = ref([]);
 const cierreActual = ref(null);
 const cargando = ref(true);
 const procesandoCierre = ref(false);
 
-// Apertura de caja del día: de ella sale el saldo inicial y sin ella no se puede cerrar
-const aperturaHoy = ref(null);
+// Estado del turno de hoy: de él sale el saldo inicial y sin turno abierto no se puede cerrar
+const estadoTurno = ref(null);
+const turnoAbierto = computed(() => estadoTurno.value?.turno ?? null);
+const diaCerrado = computed(() => Boolean(estadoTurno.value?.dia_cerrado));
 
-// Formulario de cierre si la caja aún no ha sido cerrada hoy
+// El formulario de cierre solo existe para hoy y mientras el día no esté cerrado
+const puedeCerrarHoy = computed(() => fechaSeleccionada.value === fechaHoy && !diaCerrado.value);
+
 const formCierre = ref({
   saldo_final: '',
   observaciones: '',
+  es_cierre_dia: false,
 });
 
 // Historial de cierres
@@ -127,10 +134,26 @@ function formatearFecha(fechaStr) {
 }
 
 /**
- * Carga el estado del cierre para la fecha seleccionada y la apertura del día.
+ * Devuelve la hora local (HH:MM) de una fecha ISO, o "N/D" si no hay.
  *
- * @autor  Cristian Alexis
- * @fecha  2026-10-15
+ * @autor  manuelmv15
+ * @fecha  2026-12-25
+ * @módulo POS – US-POS-04 / RF-POS-002 (CC-42)
+ *
+ * @param   {string|null} iso Fecha ISO 8601.
+ * @returns {string} Hora formateada.
+ */
+function formatearHora(iso) {
+  if (!iso) return 'N/D';
+  return new Date(iso).toLocaleTimeString('es-SV', { hour: '2-digit', minute: '2-digit' });
+}
+
+/**
+ * Carga los turnos cerrados de la fecha y, si es hoy, el estado del turno. Con un turno
+ * abierto se muestra el formulario de cierre; si no, el reporte del último turno cerrado.
+ *
+ * @autor  manuelmv15
+ * @fecha  2026-12-25
  * @módulo POS – US-POS-04 / RF-POS-002 (CC-42)
  *
  * @param   {string} fecha Fecha en formato YYYY-MM-DD.
@@ -140,48 +163,32 @@ async function cargarCierre(fecha = fechaSeleccionada.value) {
   cierreActual.value = null;
 
   try {
-    const data = await obtenerCierre(fecha);
-    cierreActual.value = data;
-  } catch (error) {
-    if (error.response?.status === 404) {
-      cierreActual.value = null;
-      // Si es hoy y no hay cierre, consultar si hay saldo inicial registrado en apertura
-      if (fecha === fechaHoy) {
-        await cargarAperturaHoy();
-      }
-    } else {
-      toast.error('Error al cargar la información del cierre.');
-    }
+    const [cierres, estado] = await Promise.all([
+      obtenerCierresDelDia(fecha),
+      fecha === fechaHoy ? obtenerEstadoTurno(fechaHoy) : Promise.resolve(null),
+    ]);
+    cierresDelDia.value = cierres;
+    estadoTurno.value = estado;
+
+    const hayFormulario = fecha === fechaHoy && turnoAbierto.value && !diaCerrado.value;
+    cierreActual.value = hayFormulario ? null : (cierres.at(-1) ?? null);
+  } catch {
+    toast.error('Error al cargar la información de los cierres.');
   } finally {
     cargando.value = false;
   }
 }
 
 /**
- * Consulta la apertura del turno de hoy, de la que sale el saldo inicial del cierre.
+ * Cierra el turno abierto con el efectivo contado y muestra su reporte.
  *
- * @autor  Cristian Alexis
- * @fecha  2026-10-15
- * @módulo POS – US-POS-04 / RF-POS-002 (CC-42)
- */
-async function cargarAperturaHoy() {
-  try {
-    aperturaHoy.value = await obtenerAperturaTurno(fechaHoy);
-  } catch {
-    aperturaHoy.value = null;
-  }
-}
-
-/**
- * Ejecuta el registro del cierre diario de caja.
- *
- * @autor  Cristian Alexis
- * @fecha  2026-10-15
+ * @autor  manuelmv15
+ * @fecha  2026-12-25
  * @módulo POS – US-POS-04 / RF-POS-002 (CC-42)
  */
 async function procesarNuevoCierre() {
-  if (!aperturaHoy.value) {
-    toast.error('Primero registra la apertura de caja del día.');
+  if (!turnoAbierto.value) {
+    toast.error('No hay un turno abierto para cerrar.');
     return;
   }
 
@@ -199,15 +206,22 @@ async function procesarNuevoCierre() {
   procesandoCierre.value = true;
   try {
     const nuevoCierre = await cerrarCaja({
-      fecha: fechaHoy,
       saldo_final: saldoFinalNum,
       observaciones: formCierre.value.observaciones?.trim() || null,
+      es_cierre_dia: formCierre.value.es_cierre_dia,
     });
 
-    toast.success('¡Cierre de caja registrado exitosamente!');
+    toast.success(
+      nuevoCierre.es_cierre_dia
+        ? 'Caja del día cerrada.'
+        : 'Turno cerrado. La siguiente cajera debe abrir su turno contando el efectivo.'
+    );
+    formCierre.value = { saldo_final: '', observaciones: '', es_cierre_dia: false };
+    cierresDelDia.value = [...cierresDelDia.value, nuevoCierre];
     cierreActual.value = nuevoCierre;
+    estadoTurno.value = await obtenerEstadoTurno(fechaHoy);
   } catch (error) {
-    toast.error(error.response?.data?.message || 'Error al procesar el cierre de caja.');
+    toast.error(error.response?.data?.message || 'Error al cerrar el turno.');
   } finally {
     procesandoCierre.value = false;
   }
@@ -237,18 +251,20 @@ async function cargarHistorial(pagina = 1) {
 }
 
 /**
- * Visualiza el reporte de un cierre seleccionado desde el historial.
+ * Visualiza el reporte de un cierre seleccionado desde el historial, junto con los demás
+ * turnos de su fecha.
  *
- * @autor  Cristian Alexis
- * @fecha  2026-10-15
+ * @autor  manuelmv15
+ * @fecha  2026-12-25
  * @módulo POS – US-POS-04 / RF-POS-002 (CC-42)
  *
  * @param   {Object} cierre Registro de cierre a visualizar.
  */
-function verDetalleCierre(cierre) {
+async function verDetalleCierre(cierre) {
   fechaSeleccionada.value = cierre.fecha;
-  cierreActual.value = cierre;
   pestanaActiva.value = 'reporte';
+  await cargarCierre(cierre.fecha);
+  cierreActual.value = cierresDelDia.value.find((c) => c.id === cierre.id) ?? cierre;
 }
 
 /**
@@ -263,9 +279,39 @@ function imprimirReporte() {
 }
 
 /**
- * Total vendido en el día sumando los tres métodos de pago.
+ * Número de turno del cierre mostrado dentro de su día (1, 2, ...).
  */
-const totalVendidoDia = computed(() => {
+const numeroTurnoActual = computed(() => {
+  const indice = cierresDelDia.value.findIndex((c) => c.id === cierreActual.value?.id);
+  return indice === -1 ? null : indice + 1;
+});
+
+/**
+ * Cajera que abrió el turno mostrado; si no hay apertura ligada, quien lo cerró.
+ */
+const cajeraDelTurno = computed(() => {
+  const c = cierreActual.value;
+  return c?.apertura?.usuario?.name || c?.usuario?.name || 'Cajera del turno';
+});
+
+/**
+ * Totales del día sumando todos sus turnos cerrados, para cuando hubo más de uno.
+ */
+const resumenDelDia = computed(() => cierresDelDia.value.reduce(
+  (acc, c) => ({
+    vendido: acc.vendido
+      + Number(c.total_ventas_efectivo || 0)
+      + Number(c.total_ventas_tarjeta || 0)
+      + Number(c.total_ventas_transferencia || 0),
+    diferencia: acc.diferencia + Number(c.diferencia || 0),
+  }),
+  { vendido: 0, diferencia: 0 },
+));
+
+/**
+ * Total vendido en el turno sumando los tres métodos de pago.
+ */
+const totalVendidoTurno = computed(() => {
   if (!cierreActual.value) return 0;
   const c = cierreActual.value;
   return Number(c.total_ventas_efectivo || 0)
@@ -345,7 +391,7 @@ onMounted(() => {
             <Scale :size="20" stroke-width="2" />
           </div>
           <div class="min-w-0">
-            <h1 class="text-base sm:text-lg font-bold leading-tight text-[#3D3D3D]">Cierre Diario y Cuadre de Caja</h1>
+            <h1 class="text-base sm:text-lg font-bold leading-tight text-[#3D3D3D]">Cierre de Turno y Cuadre de Caja</h1>
             <p class="hidden sm:block text-xs text-[#6B6B6B]">Comedor Chayito · Módulo POS</p>
           </div>
         </div>
@@ -435,323 +481,421 @@ onMounted(() => {
           <p class="text-sm text-[#6B6B6B]">Consultando datos de caja...</p>
         </div>
 
-        <!-- CASO 1: YA EXISTE CIERRE (Mostrar Reporte de Cuadre) -->
-        <article
-          v-else-if="cierreActual"
-          id="reporte-imprimible"
-          class="bg-white rounded-2xl border border-[#E5E0DB] shadow-xs overflow-hidden"
-        >
-          <!-- Encabezado del Reporte -->
-          <div class="border-b border-[#E5E0DB] p-5 sm:p-6 bg-gradient-to-b from-[#FAF7F4] to-white">
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-              <div>
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 text-[#2E7D4F] text-xs font-bold mb-2">
-                  <CheckCircle2 :size="13" stroke-width="2.5" />
-                  Caja Cerrada · Bitácora Inalterable
-                </span>
-                <h2 class="text-xl sm:text-2xl font-black text-[#3D3D3D] tracking-tight">Reporte de Cierre de Caja</h2>
-                <p class="text-xs sm:text-sm text-[#6B6B6B] capitalize mt-0.5">
-                  {{ formatearFecha(cierreActual.fecha) }}
-                </p>
-              </div>
-
-              <!-- Badge de estado del cuadre -->
-              <div
-                v-if="estadoCuadre"
-                class="flex items-center gap-2 px-3.5 py-2 rounded-xl border text-sm font-black shadow-2xs self-start sm:self-center"
-                :class="estadoCuadre.colorBadge"
-              >
-                <component :is="estadoCuadre.icono" :size="18" stroke-width="2.5" />
-                <span>{{ estadoCuadre.texto }}</span>
-              </div>
-            </div>
-
-            <!-- Fila de metadatos (Cajero, ID, Hora de creación) -->
-            <div class="mt-4 pt-3 border-t border-[#E5E0DB]/80 grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs text-[#6B6B6B]">
-              <div>
-                <span class="font-medium text-[#111111]">Cajero/a:</span>
-                <p class="font-semibold text-[#3D3D3D]">{{ cierreActual.usuario?.name || 'Cajero del turno' }}</p>
-              </div>
-              <div>
-                <span class="font-medium text-[#111111]">Hora de cierre:</span>
-                <p class="font-semibold text-[#3D3D3D]">
-                  {{ cierreActual.created_at ? new Date(cierreActual.created_at).toLocaleTimeString('es-SV', { hour: '2-digit', minute: '2-digit' }) : 'N/D' }}
-                </p>
-              </div>
-              <div class="col-span-2 sm:col-span-1">
-                <span class="font-medium text-[#111111]">Comedor:</span>
-                <p class="font-semibold text-[#3D3D3D]">Comedor Chayito</p>
-              </div>
-            </div>
-          </div>
-
-          <!-- Cuadrícula de Métricas Contables (Fórmula del negocio) -->
-          <div class="p-5 sm:p-6 space-y-6">
-            <!-- Ventas del día por método de pago -->
-            <h3 class="text-xs font-bold uppercase tracking-wider text-[#6B6B6B]">
-              Ventas del Día por Método de Pago
-            </h3>
-
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              <!-- Ventas Efectivo -->
-              <div class="p-4 rounded-xl border border-[#E5E0DB] bg-emerald-50/40 flex flex-col justify-between">
-                <div class="flex items-center justify-between text-xs text-emerald-800 mb-1">
-                  <span class="font-semibold">Efectivo</span>
-                  <Banknote :size="16" class="text-[#2E7D4F]" />
-                </div>
-                <div id="total-ventas-efectivo" class="text-xl font-black text-[#2E7D4F]">
-                  {{ formatearMoneda(cierreActual.total_ventas_efectivo) }}
-                </div>
-                <p class="text-[11px] text-[#2E7D4F]/80 mt-1">Cobrado en billete y moneda</p>
-              </div>
-
-              <!-- Ventas Tarjeta -->
-              <div class="p-4 rounded-xl border border-[#E5E0DB] bg-blue-50/40 flex flex-col justify-between">
-                <div class="flex items-center justify-between text-xs text-blue-800 mb-1">
-                  <span class="font-semibold">Tarjeta</span>
-                  <CreditCard :size="16" class="text-[#2B6CB0]" />
-                </div>
-                <div id="total-ventas-tarjeta" class="text-xl font-black text-[#2B6CB0]">
-                  {{ formatearMoneda(cierreActual.total_ventas_tarjeta) }}
-                </div>
-                <p class="text-[11px] text-[#2B6CB0]/80 mt-1">No entra a la gaveta</p>
-              </div>
-
-              <!-- Ventas Transferencia -->
-              <div class="p-4 rounded-xl border border-[#E5E0DB] bg-blue-50/40 flex flex-col justify-between">
-                <div class="flex items-center justify-between text-xs text-blue-800 mb-1">
-                  <span class="font-semibold">Transferencia</span>
-                  <Landmark :size="16" class="text-[#2B6CB0]" />
-                </div>
-                <div id="total-ventas-transferencia" class="text-xl font-black text-[#2B6CB0]">
-                  {{ formatearMoneda(cierreActual.total_ventas_transferencia) }}
-                </div>
-                <p class="text-[11px] text-[#2B6CB0]/80 mt-1">No entra a la gaveta</p>
-              </div>
-            </div>
-
-            <!-- Total vendido: suma de los tres métodos -->
-            <div class="flex items-center justify-between p-4 rounded-xl border-2 border-[#F26A21]/30 bg-orange-50/30">
-              <span class="text-sm font-bold text-[#C24E12]">Total vendido del día</span>
-              <span id="total-vendido-dia" class="text-2xl font-black text-[#C24E12]">
-                {{ formatearMoneda(totalVendidoDia) }}
-              </span>
-            </div>
-
-            <!-- Cuadre de efectivo: solo el efectivo físico de la gaveta -->
-            <h3 class="text-xs font-bold uppercase tracking-wider text-[#6B6B6B]">
-              Cuadre de Efectivo en Caja
-            </h3>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-              <!-- Saldo Inicial -->
-              <div class="p-4 rounded-xl border border-[#E5E0DB] bg-[#FAF7F4] flex flex-col justify-between">
-                <div class="flex items-center justify-between text-xs text-[#6B6B6B] mb-1">
-                  <span>Saldo Inicial</span>
-                  <DollarSign :size="16" class="text-zinc-500" />
-                </div>
-                <div class="text-xl font-black text-[#3D3D3D]">
-                  {{ formatearMoneda(cierreActual.saldo_inicial) }}
-                </div>
-                <p class="text-[11px] text-[#6B6B6B] mt-1">Según la apertura de caja</p>
-              </div>
-
-              <!-- Retiros Parciales -->
-              <div class="p-4 rounded-xl border border-[#E5E0DB] bg-rose-50/40 flex flex-col justify-between">
-                <div class="flex items-center justify-between text-xs text-rose-800 mb-1">
-                  <span class="font-semibold">Retiros Parciales</span>
-                  <ArrowDownCircle :size="16" class="text-[#C62828]" />
-                </div>
-                <div class="text-xl font-black text-[#C62828]">
-                  {{ formatearMoneda(cierreActual.total_retiros) }}
-                </div>
-                <p class="text-[11px] text-[#C62828]/80 mt-1">Efectivo retirado a caja fuerte</p>
-              </div>
-
-              <!-- Saldo Final Físico -->
-              <div class="p-4 rounded-xl border border-[#E5E0DB] bg-[#FAF7F4] flex flex-col justify-between">
-                <div class="flex items-center justify-between text-xs text-[#6B6B6B] mb-1">
-                  <span>Saldo Final Contado</span>
-                  <Receipt :size="16" class="text-zinc-500" />
-                </div>
-                <div class="text-xl font-black text-[#3D3D3D]">
-                  {{ formatearMoneda(cierreActual.saldo_final) }}
-                </div>
-                <p class="text-[11px] text-[#6B6B6B] mt-1">Efectivo físico presente en gaveta</p>
-              </div>
-
-              <!-- Venta del Día (Fórmula del negocio) -->
-              <div class="p-4 rounded-xl border border-[#E5E0DB] bg-[#FAF7F4] flex flex-col justify-between">
-                <div class="flex items-center justify-between text-xs text-[#C24E12] mb-1">
-                  <span class="font-bold">Venta Calculada del Día</span>
-                  <Scale :size="16" class="text-[#F26A21]" />
-                </div>
-                <div class="text-xl font-black text-[#C24E12]">
-                  {{ formatearMoneda(cierreActual.venta_del_dia) }}
-                </div>
-                <p class="text-[11px] text-[#6B6B6B] mt-1">(Retiros + Saldo Final) − Saldo Inicial</p>
-              </div>
-            </div>
-
-            <!-- Fila de Cuadre y Conciliación -->
-            <div class="p-4 sm:p-5 rounded-2xl border border-[#E5E0DB] bg-[#FAF7F4] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-              <div>
-                <h4 class="text-sm font-bold text-[#3D3D3D]">Resultado del Cuadre de Caja</h4>
-                <p id="detalle-cuadre" class="text-xs text-[#6B6B6B] mt-0.5">
-                  Esperado en caja {{ formatearMoneda(efectivoEsperado) }}
-                  · Contado {{ formatearMoneda(cierreActual.saldo_final) }}
-                </p>
-                <p class="text-xs font-medium text-[#3D3D3D] mt-1.5" v-if="estadoCuadre">
-                  {{ estadoCuadre.descripcion }}
-                </p>
-              </div>
-
-              <div class="text-right self-end sm:self-center">
-                <div
-                  class="text-2xl font-black"
-                  :class="Number(cierreActual.diferencia) === 0 ? 'text-[#2E7D4F]' : (Number(cierreActual.diferencia) > 0 ? 'text-[#E0A800]' : 'text-[#C62828]')"
-                >
-                  {{ formatearDiferencia(cierreActual.diferencia) }}
-                </div>
-                <span class="text-[11px] font-bold uppercase tracking-wider text-[#6B6B6B]">Diferencia de Cuadre</span>
-              </div>
-            </div>
-
-            <!-- Observaciones si existen -->
-            <div v-if="cierreActual.observaciones" class="p-4 rounded-xl border border-[#E5E0DB] bg-white">
-              <span class="text-xs font-bold uppercase tracking-wider text-[#6B6B6B] block mb-1">
-                Observaciones del Cierre
-              </span>
-              <p class="text-sm text-[#3D3D3D] whitespace-pre-wrap">{{ cierreActual.observaciones }}</p>
-            </div>
-          </div>
-
-          <!-- Pie del Reporte (para impresión) -->
-          <div class="border-t border-[#E5E0DB] p-5 text-center text-xs text-[#6B6B6B] space-y-1 bg-[#FAF7F4]">
-            <p class="font-bold text-[#3D3D3D]">Comedor Chayito · Control y Cuadre de Caja Diario</p>
-            <p>Reporte oficial generado para auditoría contable. Bitácora inalterable.</p>
-          </div>
-        </article>
-
-        <!-- CASO 2: NO EXISTE CIERRE PARA HOY (Formulario para registrar cierre) -->
-        <article
-          v-else-if="fechaSeleccionada === fechaHoy"
-          class="bg-white rounded-2xl border border-[#E5E0DB] shadow-xs p-5 sm:p-7 max-w-xl mx-auto"
-        >
-          <div class="flex items-center gap-3 border-b border-[#E5E0DB] pb-4 mb-5">
-            <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-orange-100 text-[#F26A21]">
-              <Lock :size="22" stroke-width="2.2" />
-            </div>
-            <div>
-              <h2 class="text-lg font-bold text-[#3D3D3D]">Cierre Diario de Caja</h2>
-              <p class="text-xs text-[#6B6B6B]">El turno aún está abierto para la fecha de hoy.</p>
-            </div>
-          </div>
-
-          <!-- Sin apertura no hay saldo inicial confiable: se pide abrir la caja primero -->
-          <div
-            v-if="!aperturaHoy"
-            id="aviso-sin-apertura"
-            class="mb-5 p-3.5 rounded-xl border border-amber-200 bg-amber-50/60 flex items-start gap-3"
+        <template v-else>
+          <!-- Turnos de la fecha: uno por cierre, más el abierto si lo hay (oculto al imprimir) -->
+          <nav
+            v-if="cierresDelDia.length > 0"
+            id="selector-turnos"
+            aria-label="Turnos del día"
+            class="flex flex-wrap items-center gap-2 print:hidden"
           >
-            <AlertTriangle :size="18" class="text-[#E0A800] shrink-0 mt-0.5" />
-            <div class="text-xs">
-              <span class="font-bold text-[#3D3D3D]">No hay apertura de caja registrada hoy.</span>
-              <p class="text-[#3D3D3D] mt-0.5">
-                El saldo inicial sale del conteo de la apertura. Regístrala antes de cerrar.
-              </p>
-              <button
-                type="button"
-                id="btn-ir-apertura"
-                @click="router.push('/caja/apertura')"
-                class="mt-2 min-h-11 px-4 rounded-xl bg-[#F26A21] text-xs font-bold text-white hover:bg-[#FF8C42] cursor-pointer"
-              >
-                Registrar apertura de caja
-              </button>
-            </div>
-          </div>
-
-          <form @submit.prevent="procesarNuevoCierre" class="space-y-4">
-            <!-- Saldo Inicial: solo lectura, viene de la apertura -->
-            <div v-if="aperturaHoy">
-              <span class="block text-xs font-bold text-[#3D3D3D] uppercase tracking-wider mb-1">
-                Saldo Inicial ($)
-              </span>
-              <div
-                id="saldo-inicial-cierre"
-                class="flex items-center justify-between w-full rounded-xl border border-[#E5E0DB] bg-[#FAF7F4] px-4 py-2.5"
-              >
-                <span class="text-base font-bold text-[#3D3D3D]">
-                  {{ formatearMoneda(aperturaHoy.saldo_inicial) }}
-                </span>
-                <Lock :size="15" class="text-[#6B6B6B]" />
-              </div>
-              <span class="text-[11px] text-[#6B6B6B]">
-                Registrado en la apertura de caja; no se puede modificar al cerrar.
-              </span>
-            </div>
-
-            <!-- Saldo Final Contado en Gaveta -->
-            <div>
-              <label class="block text-xs font-bold text-[#3D3D3D] uppercase tracking-wider mb-1">
-                Saldo Final Contado en Caja ($) *
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                id="input-saldo-final-cierre"
-                v-model="formCierre.saldo_final"
-                placeholder="0.00"
-                required
-                class="w-full rounded-xl border-2 border-[#F26A21]/40 bg-white px-4 py-2.5 text-xl font-black text-[#3D3D3D] focus:border-[#F26A21] focus:outline-hidden focus:ring-3 focus:ring-[#F26A21]/20"
-              />
-              <span class="text-[11px] text-[#6B6B6B]">Efectivo total en billetes y monedas contado al cierre.</span>
-            </div>
-
-            <!-- Observaciones -->
-            <div>
-              <label class="block text-xs font-bold text-[#3D3D3D] uppercase tracking-wider mb-1">
-                Observaciones (Opcional)
-              </label>
-              <textarea
-                id="input-observaciones-cierre"
-                v-model="formCierre.observaciones"
-                rows="3"
-                maxlength="500"
-                placeholder="Detalles sobre faltantes, sobrantes o justificaciones de arqueo..."
-                class="w-full rounded-xl border border-[#E5E0DB] bg-[#FAF7F4] p-3 text-sm text-[#3D3D3D] focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-[#F26A21]/30 resize-none"
-              ></textarea>
-            </div>
-
-            <!-- Botón de acción -->
             <button
-              type="submit"
-              id="btn-confirmar-cierre"
-              :disabled="procesandoCierre || !aperturaHoy"
-              class="w-full flex items-center justify-center gap-2 rounded-xl bg-[#F26A21] py-3 text-sm font-bold text-white shadow-xs hover:bg-[#FF8C42] active:scale-98 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              v-for="(cierre, indice) in cierresDelDia"
+              :key="cierre.id"
+              type="button"
+              class="flex min-h-11 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-all cursor-pointer"
+              :class="cierreActual?.id === cierre.id
+                ? 'border-[#F26A21] bg-orange-50 text-[#C24E12]'
+                : 'border-[#E5E0DB] bg-white text-[#3D3D3D] hover:bg-zinc-50'"
+              :aria-pressed="cierreActual?.id === cierre.id"
+              @click="cierreActual = cierre"
             >
-              <Lock :size="17" />
-              <span>{{ procesandoCierre ? 'Procesando Cierre...' : 'Registrar Cierre Diario y Generar Reporte' }}</span>
+              <Lock :size="14" />
+              Turno {{ indice + 1 }} · {{ cierre.apertura?.usuario?.name || cierre.usuario?.name }}
             </button>
-          </form>
-        </article>
+            <button
+              v-if="puedeCerrarHoy && turnoAbierto"
+              type="button"
+              id="btn-turno-abierto"
+              class="flex min-h-11 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-all cursor-pointer"
+              :class="cierreActual === null
+                ? 'border-[#F26A21] bg-orange-50 text-[#C24E12]'
+                : 'border-[#E5E0DB] bg-white text-[#3D3D3D] hover:bg-zinc-50'"
+              :aria-pressed="cierreActual === null"
+              @click="cierreActual = null"
+            >
+              <LockOpen :size="14" />
+              Turno abierto · {{ turnoAbierto.usuario?.name || 'Cajera' }}
+            </button>
+          </nav>
 
-        <!-- CASO 3: FECHA PASADA SIN CIERRE REGISTRADO -->
-        <div v-else class="bg-white rounded-2xl border border-[#E5E0DB] p-8 text-center max-w-md mx-auto">
-          <div class="h-14 w-14 rounded-2xl bg-[#FAF7F4] border border-[#E5E0DB] flex items-center justify-center mx-auto mb-3">
-            <HelpCircle :size="28" class="text-zinc-400" />
-          </div>
-          <h3 class="text-base font-bold text-[#3D3D3D]">No hay cierre registrado</h3>
-          <p class="text-xs text-[#6B6B6B] mt-1">No se encontró bitácora de cierre para el día {{ formatearFecha(fechaSeleccionada) }}.</p>
-          <button
-            type="button"
-            @click="cargarCierre(fechaHoy)"
-            class="mt-4 px-4 py-2 rounded-xl bg-[#FAF7F4] border border-[#E5E0DB] text-xs font-bold text-[#3D3D3D] hover:bg-zinc-100 transition-colors cursor-pointer"
+          <!-- Resumen del día cuando hubo más de un turno -->
+          <div
+            v-if="cierresDelDia.length > 1"
+            id="resumen-dia"
+            class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E0DB] bg-white p-3.5 text-xs text-[#6B6B6B] shadow-xs"
           >
-            Volver a la fecha de hoy
-          </button>
-        </div>
+            <span>{{ cierresDelDia.length }} turnos cerrados</span>
+            <span>
+              Total vendido del día:
+              <strong class="text-[#3D3D3D]">{{ formatearMoneda(resumenDelDia.vendido) }}</strong>
+            </span>
+            <span>
+              Diferencia acumulada:
+              <strong class="text-[#3D3D3D]">{{ formatearDiferencia(resumenDelDia.diferencia) }}</strong>
+            </span>
+          </div>
+
+          <!-- CASO 1: TURNO CERRADO SELECCIONADO (Mostrar Reporte de Cuadre) -->
+          <article
+            v-if="cierreActual"
+            id="reporte-imprimible"
+            class="bg-white rounded-2xl border border-[#E5E0DB] shadow-xs overflow-hidden"
+          >
+            <!-- Encabezado del Reporte -->
+            <div class="border-b border-[#E5E0DB] p-5 sm:p-6 bg-gradient-to-b from-[#FAF7F4] to-white">
+              <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div>
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 text-[#2E7D4F] text-xs font-bold mb-2">
+                    <CheckCircle2 :size="13" stroke-width="2.5" />
+                    {{ cierreActual.es_cierre_dia ? 'Cierre del día' : 'Turno cerrado' }}
+                    · Bitácora Inalterable
+                  </span>
+                  <h2 class="text-xl sm:text-2xl font-black text-[#3D3D3D] tracking-tight">
+                    Reporte de Cierre de Turno
+                    <template v-if="numeroTurnoActual">{{ numeroTurnoActual }}</template>
+                  </h2>
+                  <p class="text-xs sm:text-sm text-[#6B6B6B] capitalize mt-0.5">
+                    {{ formatearFecha(cierreActual.fecha) }}
+                  </p>
+                </div>
+
+                <!-- Badge de estado del cuadre -->
+                <div
+                  v-if="estadoCuadre"
+                  class="flex items-center gap-2 px-3.5 py-2 rounded-xl border text-sm font-black shadow-2xs self-start sm:self-center"
+                  :class="estadoCuadre.colorBadge"
+                >
+                  <component :is="estadoCuadre.icono" :size="18" stroke-width="2.5" />
+                  <span>{{ estadoCuadre.texto }}</span>
+                </div>
+              </div>
+
+              <!-- Fila de metadatos (Cajera, horario del turno, quién cerró) -->
+              <div class="mt-4 pt-3 border-t border-[#E5E0DB]/80 grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs text-[#6B6B6B]">
+                <div>
+                  <span class="font-medium text-[#111111]">Cajero/a:</span>
+                  <p id="cajera-turno-reporte" class="font-semibold text-[#3D3D3D]">{{ cajeraDelTurno }}</p>
+                </div>
+                <div>
+                  <span class="font-medium text-[#111111]">Horario del turno:</span>
+                  <p class="font-semibold text-[#3D3D3D]">
+                    {{ formatearHora(cierreActual.apertura?.created_at) }}
+                    – {{ formatearHora(cierreActual.created_at) }}
+                  </p>
+                </div>
+                <div class="col-span-2 sm:col-span-1">
+                  <span class="font-medium text-[#111111]">Cerrado por:</span>
+                  <p class="font-semibold text-[#3D3D3D]">{{ cierreActual.usuario?.name || 'N/D' }}</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Cuadrícula de Métricas Contables (Fórmula del negocio) -->
+            <div class="p-5 sm:p-6 space-y-6">
+              <!-- Ventas del turno por método de pago -->
+              <h3 class="text-xs font-bold uppercase tracking-wider text-[#6B6B6B]">
+                Ventas del Turno por Método de Pago
+              </h3>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                <!-- Ventas Efectivo -->
+                <div class="p-4 rounded-xl border border-[#E5E0DB] bg-emerald-50/40 flex flex-col justify-between">
+                  <div class="flex items-center justify-between text-xs text-emerald-800 mb-1">
+                    <span class="font-semibold">Efectivo</span>
+                    <Banknote :size="16" class="text-[#2E7D4F]" />
+                  </div>
+                  <div id="total-ventas-efectivo" class="text-xl font-black text-[#2E7D4F]">
+                    {{ formatearMoneda(cierreActual.total_ventas_efectivo) }}
+                  </div>
+                  <p class="text-[11px] text-[#2E7D4F]/80 mt-1">Cobrado en billete y moneda</p>
+                </div>
+
+                <!-- Ventas Tarjeta -->
+                <div class="p-4 rounded-xl border border-[#E5E0DB] bg-blue-50/40 flex flex-col justify-between">
+                  <div class="flex items-center justify-between text-xs text-blue-800 mb-1">
+                    <span class="font-semibold">Tarjeta</span>
+                    <CreditCard :size="16" class="text-[#2B6CB0]" />
+                  </div>
+                  <div id="total-ventas-tarjeta" class="text-xl font-black text-[#2B6CB0]">
+                    {{ formatearMoneda(cierreActual.total_ventas_tarjeta) }}
+                  </div>
+                  <p class="text-[11px] text-[#2B6CB0]/80 mt-1">No entra a la gaveta</p>
+                </div>
+
+                <!-- Ventas Transferencia -->
+                <div class="p-4 rounded-xl border border-[#E5E0DB] bg-blue-50/40 flex flex-col justify-between">
+                  <div class="flex items-center justify-between text-xs text-blue-800 mb-1">
+                    <span class="font-semibold">Transferencia</span>
+                    <Landmark :size="16" class="text-[#2B6CB0]" />
+                  </div>
+                  <div id="total-ventas-transferencia" class="text-xl font-black text-[#2B6CB0]">
+                    {{ formatearMoneda(cierreActual.total_ventas_transferencia) }}
+                  </div>
+                  <p class="text-[11px] text-[#2B6CB0]/80 mt-1">No entra a la gaveta</p>
+                </div>
+              </div>
+
+              <!-- Total vendido: suma de los tres métodos -->
+              <div class="flex items-center justify-between p-4 rounded-xl border-2 border-[#F26A21]/30 bg-orange-50/30">
+                <span class="text-sm font-bold text-[#C24E12]">Total vendido en el turno</span>
+                <span id="total-vendido-dia" class="text-2xl font-black text-[#C24E12]">
+                  {{ formatearMoneda(totalVendidoTurno) }}
+                </span>
+              </div>
+
+              <!-- Cuadre de efectivo: solo el efectivo físico de la gaveta -->
+              <h3 class="text-xs font-bold uppercase tracking-wider text-[#6B6B6B]">
+                Cuadre de Efectivo en Caja
+              </h3>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <!-- Saldo Inicial -->
+                <div class="p-4 rounded-xl border border-[#E5E0DB] bg-[#FAF7F4] flex flex-col justify-between">
+                  <div class="flex items-center justify-between text-xs text-[#6B6B6B] mb-1">
+                    <span>Saldo Inicial</span>
+                    <DollarSign :size="16" class="text-zinc-500" />
+                  </div>
+                  <div class="text-xl font-black text-[#3D3D3D]">
+                    {{ formatearMoneda(cierreActual.saldo_inicial) }}
+                  </div>
+                  <p class="text-[11px] text-[#6B6B6B] mt-1">Contado al abrir el turno</p>
+                </div>
+
+                <!-- Retiros Parciales -->
+                <div class="p-4 rounded-xl border border-[#E5E0DB] bg-rose-50/40 flex flex-col justify-between">
+                  <div class="flex items-center justify-between text-xs text-rose-800 mb-1">
+                    <span class="font-semibold">Retiros Parciales</span>
+                    <ArrowDownCircle :size="16" class="text-[#C62828]" />
+                  </div>
+                  <div class="text-xl font-black text-[#C62828]">
+                    {{ formatearMoneda(cierreActual.total_retiros) }}
+                  </div>
+                  <p class="text-[11px] text-[#C62828]/80 mt-1">Efectivo retirado a caja fuerte</p>
+                </div>
+
+                <!-- Saldo Final Físico -->
+                <div class="p-4 rounded-xl border border-[#E5E0DB] bg-[#FAF7F4] flex flex-col justify-between">
+                  <div class="flex items-center justify-between text-xs text-[#6B6B6B] mb-1">
+                    <span>Saldo Final Contado</span>
+                    <Receipt :size="16" class="text-zinc-500" />
+                  </div>
+                  <div class="text-xl font-black text-[#3D3D3D]">
+                    {{ formatearMoneda(cierreActual.saldo_final) }}
+                  </div>
+                  <p class="text-[11px] text-[#6B6B6B] mt-1">Efectivo físico presente en gaveta</p>
+                </div>
+
+                <!-- Venta del Día (Fórmula del negocio) -->
+                <div class="p-4 rounded-xl border border-[#E5E0DB] bg-[#FAF7F4] flex flex-col justify-between">
+                  <div class="flex items-center justify-between text-xs text-[#C24E12] mb-1">
+                    <span class="font-bold">Venta Calculada del Turno</span>
+                    <Scale :size="16" class="text-[#F26A21]" />
+                  </div>
+                  <div class="text-xl font-black text-[#C24E12]">
+                    {{ formatearMoneda(cierreActual.venta_del_dia) }}
+                  </div>
+                  <p class="text-[11px] text-[#6B6B6B] mt-1">(Retiros + Saldo Final) − Saldo Inicial</p>
+                </div>
+              </div>
+
+              <!-- Fila de Cuadre y Conciliación -->
+              <div class="p-4 sm:p-5 rounded-2xl border border-[#E5E0DB] bg-[#FAF7F4] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div>
+                  <h4 class="text-sm font-bold text-[#3D3D3D]">Resultado del Cuadre de Caja</h4>
+                  <p id="detalle-cuadre" class="text-xs text-[#6B6B6B] mt-0.5">
+                    Esperado en caja {{ formatearMoneda(efectivoEsperado) }}
+                    · Contado {{ formatearMoneda(cierreActual.saldo_final) }}
+                  </p>
+                  <p class="text-xs font-medium text-[#3D3D3D] mt-1.5" v-if="estadoCuadre">
+                    {{ estadoCuadre.descripcion }}
+                  </p>
+                </div>
+
+                <div class="text-right self-end sm:self-center">
+                  <div
+                    class="text-2xl font-black"
+                    :class="Number(cierreActual.diferencia) === 0 ? 'text-[#2E7D4F]' : (Number(cierreActual.diferencia) > 0 ? 'text-[#E0A800]' : 'text-[#C62828]')"
+                  >
+                    {{ formatearDiferencia(cierreActual.diferencia) }}
+                  </div>
+                  <span class="text-[11px] font-bold uppercase tracking-wider text-[#6B6B6B]">Diferencia de Cuadre</span>
+                </div>
+              </div>
+
+              <!-- Observaciones si existen -->
+              <div v-if="cierreActual.observaciones" class="p-4 rounded-xl border border-[#E5E0DB] bg-white">
+                <span class="text-xs font-bold uppercase tracking-wider text-[#6B6B6B] block mb-1">
+                  Observaciones del Cierre
+                </span>
+                <p class="text-sm text-[#3D3D3D] whitespace-pre-wrap">{{ cierreActual.observaciones }}</p>
+              </div>
+            </div>
+
+            <!-- Pie del Reporte (para impresión) -->
+            <div class="border-t border-[#E5E0DB] p-5 text-center text-xs text-[#6B6B6B] space-y-1 bg-[#FAF7F4]">
+              <p class="font-bold text-[#3D3D3D]">Comedor Chayito · Control y Cuadre de Caja por Turno</p>
+              <p>Reporte oficial generado para auditoría contable. Bitácora inalterable.</p>
+            </div>
+          </article>
+
+          <!-- CASO 2: HOY, SIN CIERRE DEL DÍA (formulario para cerrar el turno abierto) -->
+          <article
+            v-else-if="puedeCerrarHoy"
+            id="formulario-cierre-turno"
+            class="bg-white rounded-2xl border border-[#E5E0DB] shadow-xs p-5 sm:p-7 max-w-xl mx-auto"
+          >
+            <div class="flex items-center gap-3 border-b border-[#E5E0DB] pb-4 mb-5">
+              <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-orange-100 text-[#F26A21]">
+                <Lock :size="22" stroke-width="2.2" />
+              </div>
+              <div>
+                <h2 class="text-lg font-bold text-[#3D3D3D]">Cierre de Turno</h2>
+                <p v-if="turnoAbierto" class="text-xs text-[#6B6B6B]">
+                  Turno de {{ turnoAbierto.usuario?.name || 'la cajera' }}, abierto a las
+                  {{ formatearHora(turnoAbierto.created_at) }}
+                  <template v-if="turnoAbierto.fecha !== fechaHoy">
+                    del {{ turnoAbierto.fecha }}
+                  </template>
+                </p>
+                <p v-else class="text-xs text-[#6B6B6B]">No hay un turno abierto en este momento.</p>
+              </div>
+            </div>
+
+            <!-- Sin turno abierto no hay saldo inicial confiable: se pide abrirlo primero -->
+            <div
+              v-if="!turnoAbierto"
+              id="aviso-sin-apertura"
+              class="mb-5 p-3.5 rounded-xl border border-amber-200 bg-amber-50/60 flex items-start gap-3"
+            >
+              <AlertTriangle :size="18" class="text-[#E0A800] shrink-0 mt-0.5" />
+              <div class="text-xs">
+                <span class="font-bold text-[#3D3D3D]">No hay un turno de caja abierto.</span>
+                <p class="text-[#3D3D3D] mt-0.5">
+                  El saldo inicial sale del conteo al abrir el turno.
+                  Ábrelo antes de cobrar o cerrar.
+                </p>
+                <button
+                  type="button"
+                  id="btn-ir-apertura"
+                  @click="router.push('/caja/apertura')"
+                  class="mt-2 min-h-11 px-4 rounded-xl bg-[#F26A21] text-xs font-bold text-white hover:bg-[#FF8C42] cursor-pointer"
+                >
+                  Abrir mi turno
+                </button>
+              </div>
+            </div>
+
+            <form @submit.prevent="procesarNuevoCierre" class="space-y-4">
+              <!-- Saldo Inicial: solo lectura, viene de la apertura del turno -->
+              <div v-if="turnoAbierto">
+                <span class="block text-xs font-bold text-[#3D3D3D] uppercase tracking-wider mb-1">
+                  Saldo Inicial ($)
+                </span>
+                <div
+                  id="saldo-inicial-cierre"
+                  class="flex items-center justify-between w-full rounded-xl border border-[#E5E0DB] bg-[#FAF7F4] px-4 py-2.5"
+                >
+                  <span class="text-base font-bold text-[#3D3D3D]">
+                    {{ formatearMoneda(turnoAbierto.saldo_inicial) }}
+                  </span>
+                  <Lock :size="15" class="text-[#6B6B6B]" />
+                </div>
+                <span class="text-[11px] text-[#6B6B6B]">
+                  Contado al abrir el turno; no se puede modificar al cerrar.
+                </span>
+              </div>
+
+              <!-- Saldo Final Contado en Gaveta -->
+              <div>
+                <label
+                  for="input-saldo-final-cierre"
+                  class="block text-xs font-bold text-[#3D3D3D] uppercase tracking-wider mb-1"
+                >
+                  Saldo Final Contado en Caja ($) *
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  id="input-saldo-final-cierre"
+                  v-model="formCierre.saldo_final"
+                  placeholder="0.00"
+                  required
+                  class="w-full rounded-xl border-2 border-[#F26A21]/40 bg-white px-4 py-2.5 text-xl font-black text-[#3D3D3D] focus:border-[#F26A21] focus:outline-hidden focus:ring-3 focus:ring-[#F26A21]/20"
+                />
+                <span class="text-[11px] text-[#6B6B6B]">
+                  Efectivo total en billetes y monedas que entregas al cerrar tu turno.
+                </span>
+              </div>
+
+              <!-- Observaciones -->
+              <div>
+                <label
+                  for="input-observaciones-cierre"
+                  class="block text-xs font-bold text-[#3D3D3D] uppercase tracking-wider mb-1"
+                >
+                  Observaciones (Opcional)
+                </label>
+                <textarea
+                  id="input-observaciones-cierre"
+                  v-model="formCierre.observaciones"
+                  rows="3"
+                  maxlength="500"
+                  placeholder="Detalles sobre faltantes, sobrantes o justificaciones de arqueo..."
+                  class="w-full rounded-xl border border-[#E5E0DB] bg-[#FAF7F4] p-3 text-sm text-[#3D3D3D] focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-[#F26A21]/30 resize-none"
+                ></textarea>
+              </div>
+
+              <!-- Último turno del día: cierra la caja y exige cero cuentas abiertas -->
+              <label
+                for="input-es-cierre-dia"
+                class="flex min-h-11 items-start gap-3 p-3 rounded-xl border border-[#E5E0DB] bg-[#FAF7F4] cursor-pointer"
+              >
+                <input
+                  type="checkbox"
+                  id="input-es-cierre-dia"
+                  v-model="formCierre.es_cierre_dia"
+                  class="mt-0.5 h-5 w-5 shrink-0 accent-[#F26A21] cursor-pointer"
+                />
+                <span class="text-xs text-[#3D3D3D]">
+                  <strong class="block text-sm">Es el último turno del día</strong>
+                  Cierra la caja de hoy: no deben quedar cuentas sin cobrar y ya no se podrán
+                  abrir más turnos. Si no lo marcas, las cuentas abiertas pasan al siguiente turno.
+                </span>
+              </label>
+
+              <!-- Botón de acción -->
+              <button
+                type="submit"
+                id="btn-confirmar-cierre"
+                :disabled="procesandoCierre || !turnoAbierto"
+                class="w-full flex items-center justify-center gap-2 rounded-xl bg-[#F26A21] py-3 min-h-11 text-sm font-bold text-white shadow-xs hover:bg-[#FF8C42] active:scale-98 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Lock :size="17" />
+                <span v-if="procesandoCierre">Procesando Cierre...</span>
+                <span v-else-if="formCierre.es_cierre_dia">Cerrar Turno y Caja del Día</span>
+                <span v-else>Cerrar Mi Turno y Generar Reporte</span>
+              </button>
+            </form>
+          </article>
+
+          <!-- CASO 3: FECHA SIN CIERRES REGISTRADOS (pasada, o hoy con el día ya cerrado) -->
+          <div v-else class="bg-white rounded-2xl border border-[#E5E0DB] p-8 text-center max-w-md mx-auto">
+            <div class="h-14 w-14 rounded-2xl bg-[#FAF7F4] border border-[#E5E0DB] flex items-center justify-center mx-auto mb-3">
+              <HelpCircle :size="28" class="text-zinc-400" />
+            </div>
+            <h3 class="text-base font-bold text-[#3D3D3D]">No hay cierres registrados</h3>
+            <p class="text-xs text-[#6B6B6B] mt-1">No se encontró bitácora de cierre de turnos para el día {{ formatearFecha(fechaSeleccionada) }}.</p>
+            <button
+              type="button"
+              @click="cargarCierre(fechaHoy)"
+              class="mt-4 px-4 py-2 rounded-xl bg-[#FAF7F4] border border-[#E5E0DB] text-xs font-bold text-[#3D3D3D] hover:bg-zinc-100 transition-colors cursor-pointer"
+            >
+              Volver a la fecha de hoy
+            </button>
+          </div>
+        </template>
 
       </section>
 
@@ -761,7 +905,7 @@ onMounted(() => {
           <div class="p-4 border-b border-[#E5E0DB] flex items-center justify-between">
             <div class="flex items-center gap-2">
               <History :size="18" class="text-[#F26A21]" />
-              <h2 class="text-base font-bold text-[#3D3D3D]">Historial de Cierres de Caja</h2>
+              <h2 class="text-base font-bold text-[#3D3D3D]">Historial de Cierres de Turno</h2>
             </div>
             <button
               type="button"
@@ -791,8 +935,9 @@ onMounted(() => {
                 <tr>
                   <th class="p-3.5">Fecha</th>
                   <th class="p-3.5">Cajero</th>
+                  <th class="p-3.5">Turno</th>
                   <th class="p-3.5 text-right">Saldo Inicial</th>
-                  <th class="p-3.5 text-right">Venta del Día</th>
+                  <th class="p-3.5 text-right">Venta del Turno</th>
                   <th class="p-3.5 text-right">Saldo Final</th>
                   <th class="p-3.5 text-center">Cuadre</th>
                   <th class="p-3.5 text-center print:hidden">Acción</th>
@@ -808,7 +953,17 @@ onMounted(() => {
                     {{ cierre.fecha }}
                   </td>
                   <td class="p-3.5 text-[#6B6B6B] whitespace-nowrap">
-                    {{ cierre.usuario?.name || 'Cajero' }}
+                    {{ cierre.apertura?.usuario?.name || cierre.usuario?.name || 'Cajero' }}
+                  </td>
+                  <td class="p-3.5 text-[#6B6B6B] whitespace-nowrap">
+                    {{ formatearHora(cierre.apertura?.created_at) }}–{{
+                      formatearHora(cierre.created_at) }}
+                    <span
+                      v-if="cierre.es_cierre_dia"
+                      class="ml-1 inline-flex items-center gap-1 rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-bold text-[#3D3D3D]"
+                    >
+                      <Lock :size="10" /> Cierre del día
+                    </span>
                   </td>
                   <td class="p-3.5 text-right font-medium text-[#3D3D3D]">
                     {{ formatearMoneda(cierre.saldo_inicial) }}

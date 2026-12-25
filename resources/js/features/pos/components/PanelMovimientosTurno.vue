@@ -1,11 +1,12 @@
 <script setup>
 /**
- * Panel lateral de movimientos del turno: estado de la caja, saldo inicial, ventas por
- * método de pago, retiros, efectivo esperado en gaveta y la lista de movimientos del día.
- * Todos los cálculos vienen del backend (GET /api/movimientos-caja).
+ * Panel lateral de movimientos del turno: estado de la caja, cajera, saldo inicial, ventas
+ * por método de pago, retiros, efectivo esperado en gaveta y la lista de movimientos del
+ * turno abierto (o del último del día). Los cálculos vienen del backend
+ * (GET /api/movimientos-caja).
  *
  * @autor  manuelmv15
- * @fecha  2026-11-18
+ * @fecha  2026-12-25
  * @módulo POS – US-POS-04 / RF-POS-002
  */
 import { ref, watch } from 'vue';
@@ -32,7 +33,12 @@ const cargando = ref(false);
 // Etiqueta, icono y color de cada estado de la caja; el texto siempre acompaña al color
 const ESTADOS_CAJA = {
   sin_abrir: { etiqueta: 'Caja sin abrir', icono: Lock, clase: 'bg-amber-50 text-[#3D3D3D]' },
-  abierta: { etiqueta: 'Caja abierta', icono: LockOpen, clase: 'bg-emerald-50 text-[#2E7D4F]' },
+  abierta: { etiqueta: 'Turno abierto', icono: LockOpen, clase: 'bg-emerald-50 text-[#2E7D4F]' },
+  turno_cerrado: {
+    etiqueta: 'Turno cerrado · falta abrir el siguiente',
+    icono: Lock,
+    clase: 'bg-amber-50 text-[#3D3D3D]',
+  },
   cerrada: { etiqueta: 'Caja cerrada', icono: Lock, clase: 'bg-red-50 text-[#C62828]' },
 };
 
@@ -111,7 +117,7 @@ watch(abierto, (estaAbierto) => {
     >
       <SheetTitle class="sr-only">Movimientos del turno</SheetTitle>
       <SheetDescription class="sr-only">
-        Ventas, retiros y efectivo esperado en la caja de hoy.
+        Ventas, retiros y efectivo esperado en la caja del turno.
       </SheetDescription>
 
       <!-- pt-14 deja libre la X del panel lateral, que va en posición absoluta -->
@@ -119,7 +125,7 @@ watch(abierto, (estaAbierto) => {
         <header class="flex items-center justify-between gap-3">
           <div class="flex items-center gap-2">
             <Wallet :size="18" class="text-[#3D3D3D]" stroke-width="2" />
-            <h2 class="text-base font-bold text-[#3D3D3D]">Movimientos de hoy</h2>
+            <h2 class="text-base font-bold text-[#3D3D3D]">Movimientos del turno</h2>
           </div>
           <button
             type="button"
@@ -151,6 +157,14 @@ watch(abierto, (estaAbierto) => {
             <component :is="ESTADOS_CAJA[resumen.estado].icono" :size="16" stroke-width="2.2" />
             {{ ESTADOS_CAJA[resumen.estado].etiqueta }}
           </div>
+
+          <p v-if="resumen.turno" id="cajera-turno" class="text-xs text-[#6B6B6B]">
+            Turno de <strong class="text-[#3D3D3D]">{{ resumen.turno.cajera || 'Cajera' }}</strong>
+            desde las {{ formatearHora(resumen.turno.abierto_a) }}
+            <template v-if="resumen.turno.cerrado_a">
+              hasta las {{ formatearHora(resumen.turno.cerrado_a) }}
+            </template>
+          </p>
 
           <!-- Efectivo esperado en gaveta: el dato que más consulta el cajero -->
           <section class="p-4 rounded-2xl bg-white border border-[#E5E0DB]">
@@ -206,13 +220,13 @@ watch(abierto, (estaAbierto) => {
           <!-- Lista cronológica de movimientos -->
           <section class="rounded-2xl bg-white border border-[#E5E0DB] overflow-hidden">
             <header class="px-4 py-3 border-b border-[#E5E0DB]">
-              <h3 class="text-sm font-bold text-[#3D3D3D]">Detalle del día</h3>
+              <h3 class="text-sm font-bold text-[#3D3D3D]">Detalle del turno</h3>
             </header>
             <p
               v-if="resumen.movimientos.length === 0"
               class="px-4 py-6 text-center text-sm text-[#6B6B6B]"
             >
-              Aún no hay movimientos hoy.
+              Aún no hay movimientos en este turno.
             </p>
             <ul v-else id="lista-movimientos-turno" class="divide-y divide-[#E5E0DB]/60">
               <li

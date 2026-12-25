@@ -39,14 +39,14 @@ class CobroService
      * @param  int  $usuarioId  ID del cajero que procesa la transacción.
      * @return Venta Registro de venta con comanda, detalles, mesa y cajero cargados.
      *
-     * @throws ValidationException Si la caja del día no está abierta o ya se cerró.
+     * @throws ValidationException Si no hay turno de caja abierto hoy o el día ya se cerró.
      * @throws \Throwable Si falla la transacción en base de datos.
      */
     public function procesarCobro(ProcesarCobroRequest $request, int $usuarioId): Venta
     {
-        $this->estadoCajaService->asegurarAbierta();
-
         return DB::transaction(function () use ($request, $usuarioId) {
+            // La venta cuenta en el turno abierto de quien cobra, aunque la cuenta venga de otro
+            $turno = $this->estadoCajaService->asegurarAbierta();
             $datos = $request->validated();
             $comanda = Comanda::lockForUpdate()->findOrFail($datos['comanda_id']);
 
@@ -68,6 +68,7 @@ class CobroService
             $venta = Venta::create([
                 'comanda_id' => $comanda->id,
                 'usuario_id' => $usuarioId,
+                'apertura_caja_id' => $turno->id,
                 'total' => $total,
                 'monto_recibido' => $montoRecibido,
                 'cambio' => $cambio,

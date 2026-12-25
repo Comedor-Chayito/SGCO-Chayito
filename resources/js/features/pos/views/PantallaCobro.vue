@@ -32,7 +32,7 @@ import {
 } from '@lucide/vue';
 import { Toaster, toast } from 'vue-sonner';
 import { obtenerComandas, procesarCobro } from '@/features/pos/services/posService.js';
-import { describirEstadoCaja, obtenerAperturaTurno } from '@/features/pos/services/cajaService.js';
+import { describirEstadoCaja, obtenerEstadoTurno } from '@/features/pos/services/cajaService.js';
 import { useCalculoCambio } from '@/features/pos/composables/useCalculoCambio.js';
 import PanelRetiros from '@/features/pos/components/PanelRetiros.vue';
 import PanelMovimientosTurno from '@/features/pos/components/PanelMovimientosTurno.vue';
@@ -182,18 +182,18 @@ async function cargarCuentasAbiertas(esSilencioso = false) {
 }
 
 /**
- * Consulta la apertura del turno para saber si la caja admite cobros y retiros.
+ * Consulta el estado del turno para saber si la caja admite cobros y retiros.
  * Si la consulta falla no bloquea la pantalla: el backend valida igual al cobrar.
  *
  * @autor  manuelmv15
- * @fecha  2026-11-18
+ * @fecha  2026-12-25
  * @módulo POS – US-POS-04 / RF-POS-002
  *
  * @returns {Promise<void>}
  */
 async function cargarEstadoCaja() {
   try {
-    estadoCaja.value = describirEstadoCaja(await obtenerAperturaTurno());
+    estadoCaja.value = describirEstadoCaja(await obtenerEstadoTurno());
   } catch {
     estadoCaja.value = null;
   }
@@ -334,7 +334,7 @@ onUnmounted(() => {
             rounded-xl border border-[#E5E0DB] bg-white shadow-xs hover:bg-zinc-50
             text-sm font-semibold text-[#3D3D3D]
             active:scale-95 transition-all cursor-pointer"
-          title="Ventas, retiros y efectivo esperado de hoy"
+          title="Ventas, retiros y efectivo esperado del turno"
           @click="panelMovimientosAbierto = true"
         >
           <ClipboardList :size="18" class="text-[#2B6CB0]" stroke-width="2" />
@@ -345,10 +345,10 @@ onUnmounted(() => {
           to="/caja/cierre"
           id="btn-ir-cierre-caja"
           class="flex h-11 items-center gap-2 rounded-xl border border-[#E5E0DB] bg-white px-3 text-sm font-semibold text-[#3D3D3D] hover:bg-zinc-50 active:scale-95 transition-all shadow-xs"
-          title="Reporte de Cierre y Cuadre de Caja"
+          title="Cierre del turno y cuadre de caja"
         >
           <Scale :size="18" class="text-[#F26A21]" stroke-width="2" />
-          <span class="hidden sm:inline">Cierre de Caja</span>
+          <span class="hidden sm:inline">Cerrar Turno</span>
         </RouterLink>
 
         <span
@@ -361,7 +361,7 @@ onUnmounted(() => {
       </template>
     </EncabezadoOperacion>
 
-    <!-- Aviso de caja sin abrir o cerrada: icono + texto, nunca solo color (CLAUDE.md §10) -->
+    <!-- Aviso de caja sin turno o cerrada: icono + texto, nunca solo color (CLAUDE.md §10) -->
     <div
       v-if="cajaBloqueada"
       id="aviso-estado-caja"
@@ -391,8 +391,19 @@ onUnmounted(() => {
           active:scale-95 transition-all cursor-pointer"
         @click="panelSaldoInicialAbierto = true"
       >
-        Abrir caja
+        Abrir mi turno
       </button>
+      <RouterLink
+        v-else-if="estadoCaja.estado === 'turno_pendiente'"
+        to="/caja/cierre"
+        id="btn-aviso-cerrar-turno"
+        class="flex items-center min-h-[44px] px-4
+          rounded-xl bg-[#F26A21] hover:bg-[#FF8C42]
+          text-white text-sm font-bold
+          active:scale-95 transition-all"
+      >
+        Cerrar ese turno
+      </RouterLink>
     </div>
 
     <!-- Layout principal: lista izquierda | formulario derecho -->

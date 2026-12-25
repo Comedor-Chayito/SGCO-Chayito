@@ -16,6 +16,7 @@ class Venta extends Model
     protected $fillable = [
         'comanda_id',
         'usuario_id',
+        'apertura_caja_id',
         'total',
         'monto_recibido',
         'cambio',

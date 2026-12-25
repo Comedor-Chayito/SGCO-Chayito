@@ -39,14 +39,15 @@ export async function obtenerRetirosTurno() {
 }
 
 /**
- * Registra la apertura de caja y el saldo inicial por denominación del turno.
+ * Abre el turno de la cajera con el saldo inicial contado por denominación.
  *
- * @autor  Equipo SGCO-Chayito
- * @fecha  2026-10-15
+ * @autor  manuelmv15
+ * @fecha  2026-12-25
  * @módulo POS – US-POS-04 / RF-POS-002 (CC-39)
  *
  * @param   {{ fecha?: string, denominaciones: Array<{denominacion: number, tipo: string, cantidad: number}>, observaciones?: string }} datos
- * @returns {Promise<Object>} Apertura creada con id, saldo_inicial, denominaciones, fecha y usuario.
+ * @returns {Promise<Object>} Turno creado con saldo_inicial, denominaciones, usuario y
+ *   saldo_turno_anterior (lo que dejó la cajera anterior del día, o null).
  */
 export async function registrarAperturaCaja(datos) {
   const respuesta = await api.post('/aperturas-caja', datos);
@@ -54,31 +55,35 @@ export async function registrarAperturaCaja(datos) {
 }
 
 /**
- * Consulta si existe una apertura de caja registrada para el turno de hoy.
+ * Consulta el estado del turno: el turno abierto (si lo hay), si el día ya se cerró y lo
+ * que dejó en la gaveta el último turno cerrado del día.
  *
- * @autor  Equipo SGCO-Chayito
- * @fecha  2026-10-15
+ * @autor  manuelmv15
+ * @fecha  2026-12-25
  * @módulo POS – US-POS-04 / RF-POS-002 (CC-39)
  *
  * @param   {string} [fecha] Fecha opcional a consultar (YYYY-MM-DD).
- * @returns {Promise<Object|null>} Apertura de caja del turno o null si no se ha abierto.
+ * @returns {Promise<{ fecha: string, turno: Object|null, dia_cerrado: boolean,
+ *   turno_anterior: { saldo_final: number, cajera: string|null, cerrado_a: string }|null }>}
  */
-export async function obtenerAperturaTurno(fecha) {
+export async function obtenerEstadoTurno(fecha) {
   const params = fecha ? { fecha } : {};
   const respuesta = await api.get('/aperturas-caja/turno', { params });
   return respuesta.data.data;
 }
 
 /**
- * Obtiene el resumen de caja de un día: estado, saldo inicial, ventas por método de pago,
- * retiros, efectivo esperado en gaveta y la lista de movimientos en orden de hora.
+ * Obtiene el resumen del turno vigente de un día (el abierto o el último): estado, cajera,
+ * saldo inicial, ventas por método de pago, retiros, efectivo esperado en gaveta y la
+ * lista de movimientos en orden de hora.
  *
  * @autor  manuelmv15
- * @fecha  2026-11-18
+ * @fecha  2026-12-25
  * @módulo POS – US-POS-04 / RF-POS-002
  *
  * @param   {string} [fecha] Día a consultar (YYYY-MM-DD); por defecto hoy.
- * @returns {Promise<{ fecha: string, estado: string, totales: Object, movimientos: Array }>}
+ * @returns {Promise<{ fecha: string, estado: string, turno: Object|null, totales: Object,
+ *   movimientos: Array }>}
  */
 export async function obtenerMovimientosCaja(fecha) {
   const params = fecha ? { fecha } : {};
@@ -87,26 +92,20 @@ export async function obtenerMovimientosCaja(fecha) {
 }
 
 /**
- * Traduce la apertura del turno al estado operativo de la caja. Solo con la caja
- * abierta y sin cierre se puede cobrar o retirar efectivo.
+ * Traduce el estado del turno al estado operativo de la caja. Solo con un turno de hoy
+ * abierto se puede cobrar o retirar efectivo.
  *
  * @autor  manuelmv15
- * @fecha  2026-11-18
+ * @fecha  2026-12-25
  * @módulo POS – US-POS-04 / RF-POS-002
  *
- * @param   {Object|null} apertura Apertura del turno devuelta por obtenerAperturaTurno().
+ * @param   {Object} estadoTurno Estado devuelto por obtenerEstadoTurno().
  * @returns {{ estado: string, operable: boolean, mensaje: string }} Estado y texto para la vista.
  */
-export function describirEstadoCaja(apertura) {
-  if (!apertura) {
-    return {
-      estado: 'sin_abrir',
-      operable: false,
-      mensaje: 'La caja de hoy no se ha abierto. Registra el saldo inicial para poder cobrar.',
-    };
-  }
+export function describirEstadoCaja(estadoTurno) {
+  const { turno, dia_cerrado: diaCerrado, turno_anterior: turnoAnterior, fecha } = estadoTurno;
 
-  if (apertura.caja_cerrada) {
+  if (diaCerrado) {
     return {
       estado: 'cerrada',
       operable: false,
@@ -114,19 +113,38 @@ export function describirEstadoCaja(apertura) {
     };
   }
 
+  if (turno && turno.fecha !== fecha) {
+    return {
+      estado: 'turno_pendiente',
+      operable: false,
+      mensaje: `Quedó abierto el turno del ${turno.fecha}. Ciérralo antes de cobrar.`,
+    };
+  }
+
+  if (!turno) {
+    return {
+      estado: 'sin_abrir',
+      operable: false,
+      mensaje: turnoAnterior
+        ? 'El turno anterior ya se cerró. Abre tu turno contando el efectivo para poder cobrar.'
+        : 'La caja de hoy no se ha abierto. Registra el saldo inicial para poder cobrar.',
+    };
+  }
+
   return { estado: 'abierta', operable: true, mensaje: '' };
 }
 
 /**
- * Ejecuta el cierre diario de caja enviando saldo inicial, saldo final y observaciones.
- * El backend consolida automáticamente ventas y retiros del día.
+ * Cierra el turno abierto con el efectivo contado. Si es el último turno del día, exige
+ * que no queden cuentas sin cobrar y ya no se podrán abrir más turnos hoy.
+ * El backend consolida ventas y retiros del turno y toma el saldo inicial de su apertura.
  *
- * @autor  Cristian Alexis
- * @fecha  2026-10-15
+ * @autor  manuelmv15
+ * @fecha  2026-12-25
  * @módulo POS – US-POS-04 / RF-POS-002 (CC-42)
  *
- * @param   {{ fecha: string, saldo_inicial: number, saldo_final: number, observaciones?: string }} datos
- * @returns {Promise<Object>} Registro del cierre creado con los totales consolidados.
+ * @param   {{ saldo_final: number, observaciones?: string|null, es_cierre_dia: boolean }} datos
+ * @returns {Promise<Object>} Cierre creado con los totales del turno.
  */
 export async function cerrarCaja(datos) {
   const respuesta = await api.post('/cierres-caja', datos);
@@ -134,22 +152,22 @@ export async function cerrarCaja(datos) {
 }
 
 /**
- * Obtiene el reporte de cierre de caja registrado para una fecha específica.
+ * Obtiene los cierres de turno registrados en una fecha, del primero al último.
  *
- * @autor  Cristian Alexis
- * @fecha  2026-10-15
+ * @autor  manuelmv15
+ * @fecha  2026-12-25
  * @módulo POS – US-POS-04 / RF-POS-002 (CC-42)
  *
  * @param   {string} fecha Fecha en formato YYYY-MM-DD.
- * @returns {Promise<Object>} Datos del cierre con usuario y métricas calculadas.
+ * @returns {Promise<Array>} Cierres del día con quien cerró y el turno; vacío si no hay.
  */
-export async function obtenerCierre(fecha) {
+export async function obtenerCierresDelDia(fecha) {
   const respuesta = await api.get(`/cierres-caja/${fecha}`);
   return respuesta.data.data;
 }
 
 /**
- * Obtiene el historial paginado de cierres de caja.
+ * Obtiene el historial paginado de cierres de turno.
  *
  * @autor  Cristian Alexis
  * @fecha  2026-10-15

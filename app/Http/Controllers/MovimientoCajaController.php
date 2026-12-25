@@ -17,12 +17,12 @@ class MovimientoCajaController extends Controller
      *
      * @módulo POS – RF-POS-002 / US-POS-04
      *
-     * @param  MovimientoCajaService  $movimientoCajaService  Servicio que arma el resumen del día.
+     * @param  MovimientoCajaService  $movimientoCajaService  Servicio que arma el resumen del turno.
      */
     public function __construct(private readonly MovimientoCajaService $movimientoCajaService) {}
 
     /**
-     * Devuelve el resumen y los movimientos de caja del día solicitado (por defecto hoy).
+     * Devuelve el resumen y los movimientos del turno vigente del día solicitado (por defecto hoy).
      *
      * @autor  manuelmv15
      *
@@ -35,7 +35,7 @@ class MovimientoCajaController extends Controller
      */
     public function index(ConsultarMovimientosCajaRequest $request): JsonResponse
     {
-        $resumen = $this->movimientoCajaService->resumenDelDia($request->validated()['fecha'] ?? null);
+        $resumen = $this->movimientoCajaService->resumenDelTurno($request->validated()['fecha'] ?? null);
 
         return response()->json([
             'status' => 'ok',

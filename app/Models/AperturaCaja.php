@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class AperturaCaja extends Model
 {
@@ -57,5 +58,21 @@ class AperturaCaja extends Model
     public function usuario(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * Obtiene el cierre de este turno, si ya se cerró.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo POS – RF-POS-002 / US-POS-04
+     *
+     * @return HasOne<CierreCaja, AperturaCaja>
+     */
+    public function cierre(): HasOne
+    {
+        return $this->hasOne(CierreCaja::class);
     }
 }

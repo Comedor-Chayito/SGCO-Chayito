@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api;
 
+use App\Models\AperturaCaja;
 use App\Models\CierreCaja;
 use App\Models\Comanda;
 use App\Models\RetiroParcial;
@@ -14,7 +15,7 @@ use Tests\Concerns\AbreCajaDelDia;
 use Tests\TestCase;
 
 /**
- * Pruebas del resumen de movimientos de caja del día (GET /api/movimientos-caja).
+ * Pruebas del resumen de movimientos del turno de caja vigente (GET /api/movimientos-caja).
  */
 class MovimientosCajaTest extends TestCase
 {
@@ -48,19 +49,20 @@ class MovimientosCajaTest extends TestCase
     }
 
     /**
-     * Registra una venta cobrada con el método indicado.
+     * Registra una venta cobrada en un turno con el método indicado.
      *
      * @autor  manuelmv15
      *
-     * @fecha  2026-11-18
+     * @fecha  2026-12-25
      *
-     * @módulo POS – RF-POS-002
+     * @módulo POS – RF-POS-002 / US-POS-04
      *
+     * @param  AperturaCaja  $turno  Turno en que se cobró.
      * @param  float  $total  Total de la venta.
      * @param  string  $metodoPago  efectivo, tarjeta o transferencia.
      * @return Venta Venta creada.
      */
-    private function crearVenta(float $total, string $metodoPago): Venta
+    private function crearVenta(AperturaCaja $turno, float $total, string $metodoPago): Venta
     {
         $comanda = Comanda::create([
             'usuario_id' => $this->cajero->id,
@@ -72,6 +74,7 @@ class MovimientosCajaTest extends TestCase
         return Venta::create([
             'comanda_id' => $comanda->id,
             'usuario_id' => $this->cajero->id,
+            'apertura_caja_id' => $turno->id,
             'total' => $total,
             'monto_recibido' => $total,
             'cambio' => 0,
@@ -80,37 +83,80 @@ class MovimientosCajaTest extends TestCase
     }
 
     /**
-     * Valida los totales por método, los retiros de cualquier usuario y el efectivo esperado.
+     * Registra el cierre de un turno, sin pasar por la API.
      *
      * @autor  manuelmv15
      *
-     * @fecha  2026-11-18
+     * @fecha  2026-12-25
+     *
+     * @módulo POS – RF-POS-002 / US-POS-04
+     *
+     * @param  AperturaCaja  $turno  Turno a cerrar.
+     * @param  bool  $esCierreDia  Si es el último turno del día.
+     * @return void
+     */
+    private function cerrarTurno(AperturaCaja $turno, bool $esCierreDia = false): void
+    {
+        CierreCaja::create([
+            'usuario_id' => $turno->usuario_id,
+            'apertura_caja_id' => $turno->id,
+            'fecha' => $turno->fecha->toDateString(),
+            'es_cierre_dia' => $esCierreDia,
+            'saldo_inicial' => $turno->saldo_inicial,
+            'saldo_final' => $turno->saldo_inicial,
+            'venta_del_dia' => 0,
+        ]);
+    }
+
+    /**
+     * Valida los totales por método, los retiros de cualquier usuario y el efectivo esperado
+     * del turno abierto, sin sumar lo del turno anterior del mismo día.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
      *
      * @módulo POS – RF-POS-002 / US-POS-04
      *
      * @return void
      */
-    public function test_resumen_del_dia_calcula_totales_y_efectivo_esperado(): void
+    public function test_resumen_del_turno_calcula_totales_y_efectivo_esperado(): void
     {
-        $this->abrirCajaDelDia($this->cajero, 50.00);
-        $this->crearVenta(10.50, 'efectivo');
-        $this->crearVenta(4.25, 'efectivo');
-        $this->crearVenta(8.00, 'tarjeta');
-        $this->crearVenta(3.00, 'transferencia');
+        $manana = $this->abrirCajaDelDia($this->cajero, 20.00);
+        $this->crearVenta($manana, 100.00, 'efectivo');
+        RetiroParcial::create([
+            'usuario_id' => $this->cajero->id,
+            'apertura_caja_id' => $manana->id,
+            'monto' => 40.00,
+            'motivo' => 'Caja fuerte',
+        ]);
+        $this->cerrarTurno($manana);
+
+        $turno = $this->abrirCajaDelDia($this->cajero, 50.00);
+        $this->crearVenta($turno, 10.50, 'efectivo');
+        $this->crearVenta($turno, 4.25, 'efectivo');
+        $this->crearVenta($turno, 8.00, 'tarjeta');
+        $this->crearVenta($turno, 3.00, 'transferencia');
 
         $admin = User::factory()->create(['name' => 'Admin Dos']);
-        RetiroParcial::create(['usuario_id' => $this->cajero->id, 'monto' => 5.00, 'motivo' => 'Caja fuerte']);
-        RetiroParcial::create(['usuario_id' => $admin->id, 'monto' => 2.75, 'motivo' => 'Cambio']);
-
-        $ventaAyer = $this->crearVenta(100.00, 'efectivo');
-        $ventaAyer->forceFill(['created_at' => now()->subDay()])->save();
+        foreach ([[$this->cajero, 5.00, 'Caja fuerte'], [$admin, 2.75, 'Cambio']] as [$usuario, $monto, $motivo]) {
+            RetiroParcial::create([
+                'usuario_id' => $usuario->id,
+                'apertura_caja_id' => $turno->id,
+                'monto' => $monto,
+                'motivo' => $motivo,
+            ]);
+        }
 
         $respuesta = $this->getJson('/api/movimientos-caja');
 
         $respuesta->assertStatus(200)
             ->assertJsonPath('status', 'ok')
             ->assertJsonPath('data.estado', 'abierta')
-            ->assertJsonPath('data.fecha', today()->toDateString());
+            ->assertJsonPath('data.fecha', today()->toDateString())
+            ->assertJsonPath('data.turno.id', $turno->id)
+            ->assertJsonPath('data.turno.cajera', 'Cajero Uno')
+            ->assertJsonPath('data.turno.cerrado_a', null);
 
         $totales = $respuesta->json('data.totales');
         $this->assertEquals(50.00, $totales['saldo_inicial']);
@@ -131,38 +177,37 @@ class MovimientosCajaTest extends TestCase
     }
 
     /**
-     * Valida que el estado refleja una caja sin abrir y una caja cerrada.
+     * Valida que el estado recorre sin abrir, abierta, turno cerrado (esperando a la
+     * siguiente cajera) y cerrada (cierre del día).
      *
      * @autor  manuelmv15
      *
-     * @fecha  2026-11-18
+     * @fecha  2026-12-25
      *
      * @módulo POS – RF-POS-002 / US-POS-04
      *
      * @return void
      */
-    public function test_estado_refleja_caja_sin_abrir_y_cerrada(): void
+    public function test_estado_refleja_caja_sin_abrir_turno_cerrado_y_cerrada(): void
     {
         $this->getJson('/api/movimientos-caja')
             ->assertStatus(200)
             ->assertJsonPath('data.estado', 'sin_abrir')
+            ->assertJsonPath('data.turno', null)
             ->assertJsonPath('data.movimientos', []);
 
-        $this->abrirCajaDelDia($this->cajero);
-        CierreCaja::create([
-            'usuario_id' => $this->cajero->id,
-            'fecha' => today()->toDateString(),
-            'saldo_inicial' => 0,
-            'total_ventas_efectivo' => 0,
-            'total_ventas_tarjeta' => 0,
-            'total_ventas_transferencia' => 0,
-            'total_retiros' => 0,
-            'saldo_final' => 0,
-            'venta_del_dia' => 0,
-            'diferencia' => 0,
-        ]);
+        $manana = $this->abrirCajaDelDia($this->cajero);
+        $this->getJson('/api/movimientos-caja')->assertJsonPath('data.estado', 'abierta');
 
-        $respuesta = $this->getJson('/api/movimientos-caja')->assertJsonPath('data.estado', 'cerrada');
+        $this->cerrarTurno($manana);
+        $this->getJson('/api/movimientos-caja')->assertJsonPath('data.estado', 'turno_cerrado');
+
+        $tarde = $this->abrirCajaDelDia($this->cajero);
+        $this->cerrarTurno($tarde, true);
+
+        $respuesta = $this->getJson('/api/movimientos-caja')
+            ->assertJsonPath('data.estado', 'cerrada')
+            ->assertJsonPath('data.turno.id', $tarde->id);
         $this->assertSame(
             ['apertura', 'cierre'],
             collect($respuesta->json('data.movimientos'))->pluck('tipo')->all()
@@ -174,7 +219,7 @@ class MovimientosCajaTest extends TestCase
      *
      * @autor  manuelmv15
      *
-     * @fecha  2026-11-18
+     * @fecha  2026-12-25
      *
      * @módulo POS – RF-POS-002 / US-POS-04
      *
@@ -182,12 +227,21 @@ class MovimientosCajaTest extends TestCase
      */
     public function test_filtra_por_fecha_y_rechaza_fechas_invalidas(): void
     {
-        $ventaAyer = $this->crearVenta(9.00, 'efectivo');
-        $ventaAyer->forceFill(['created_at' => now()->subDay()])->save();
+        $turnoAyer = AperturaCaja::create([
+            'usuario_id' => $this->cajero->id,
+            'fecha' => today()->subDay()->toDateString(),
+            'saldo_inicial' => 0,
+            'denominaciones' => [],
+        ]);
+        $this->crearVenta($turnoAyer, 9.00, 'efectivo');
 
         $this->getJson('/api/movimientos-caja?fecha='.today()->subDay()->toDateString())
             ->assertStatus(200)
             ->assertJsonPath('data.totales.cantidad_ventas', 1);
+
+        $this->getJson('/api/movimientos-caja')
+            ->assertStatus(200)
+            ->assertJsonPath('data.totales.cantidad_ventas', 0);
 
         $this->getJson('/api/movimientos-caja?fecha='.today()->addDay()->toDateString())
             ->assertStatus(422)

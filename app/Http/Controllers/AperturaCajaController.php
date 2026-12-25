@@ -46,26 +46,26 @@ class AperturaCajaController extends Controller
     }
 
     /**
-     * Devuelve el registro de apertura de caja del turno de hoy (o por fecha opcional).
+     * Devuelve el estado del turno: el turno abierto, si el día ya se cerró y el saldo que
+     * dejó el último turno cerrado del día.
      *
-     * @autor  Equipo SGCO-Chayito
+     * @autor  manuelmv15
      *
-     * @fecha  2026-10-15
+     * @fecha  2026-12-25
      *
      * @módulo POS – RF-POS-002 / US-POS-04 (CC-39)
      *
      * @param  Request  $request  Solicitud HTTP con parámetro opcional 'fecha'.
-     * @return JsonResponse Respuesta estructurada con la apertura o null.
+     * @return JsonResponse Respuesta estructurada con el estado del turno.
      */
     public function obtenerDelTurno(Request $request): JsonResponse
     {
-        $fecha = $request->query('fecha');
-        $apertura = $this->aperturaCajaService->obtenerAperturaPorFecha($fecha);
+        $estado = $this->aperturaCajaService->estadoDelTurno($request->query('fecha'));
 
         return response()->json([
             'status' => 'ok',
-            'message' => $apertura ? 'Apertura de caja obtenida.' : 'No hay apertura registrada para esta fecha.',
-            'data' => $apertura,
+            'message' => $estado['turno'] ? 'Hay un turno de caja abierto.' : 'No hay un turno de caja abierto.',
+            'data' => $estado,
         ]);
     }
 }
