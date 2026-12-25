@@ -305,16 +305,16 @@ class ComandaService
     }
 
     /**
-     * Retorna el listado de comandas para pantalla de caja y cola de cocina.
-     * Permite filtrar por estado (ej. "pendiente", "lista") y carga relaciones.
+     * Retorna el listado de comandas para la pantalla de caja, con relaciones cargadas.
+     * Filtra por un estado puntual o por "abiertas" (todo lo que aún no se cobra ni se cancela).
      *
-     * @autor  Equipo SGCO-Chayito
+     * @autor  manuelmv15
      *
-     * @fecha  2026-09-19
+     * @fecha  2026-12-25
      *
-     * @módulo POS – RF-POS-001
+     * @módulo POS – RF-POS-002
      *
-     * @param  string|null  $estado  Filtro opcional por estado de comanda.
+     * @param  string|null  $estado  Estado puntual, Comanda::FILTRO_ABIERTAS o null para todas.
      * @return Collection<int, Comanda>
      */
     public function listarComandas(?string $estado = null): Collection
@@ -322,7 +322,9 @@ class ComandaService
         $query = Comanda::with(['detalles.platillo', 'mesa', 'usuario:id,name'])
             ->orderByDesc('id');
 
-        if ($estado) {
+        if ($estado === Comanda::FILTRO_ABIERTAS) {
+            $query->whereIn('estado', Comanda::ESTADOS_ABIERTOS);
+        } elseif ($estado) {
             $query->where('estado', $estado);
         }
 

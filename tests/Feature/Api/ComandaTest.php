@@ -506,6 +506,65 @@ class ComandaTest extends TestCase
     }
 
     /**
+     * Valida que el filtro "abiertas" trae toda cuenta sin cobrar ni cancelar, para la caja
+     * del comedor a la vista (el cliente paga aunque nadie la haya marcado como lista).
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo POS – RF-POS-002
+     *
+     * @return void
+     */
+    public function test_listar_comandas_abiertas_excluye_pagadas_y_canceladas(): void
+    {
+        $idsAbiertas = [];
+
+        foreach (['pendiente', 'en_preparacion', 'lista', 'pagada', 'cancelada'] as $estado) {
+            $comanda = Comanda::create([
+                'mesa_id' => $this->mesa->id,
+                'usuario_id' => $this->usuario->id,
+                'canal' => 'mesa',
+                'estado' => $estado,
+                'subtotal' => 5.00,
+            ]);
+
+            if (in_array($estado, Comanda::ESTADOS_ABIERTOS, true)) {
+                $idsAbiertas[] = $comanda->id;
+            }
+        }
+
+        $response = $this->getJson('/api/comandas?estado=abiertas');
+
+        $response->assertStatus(200)
+            ->assertJsonPath('status', 'ok')
+            ->assertJsonCount(3, 'data');
+
+        $this->assertEqualsCanonicalizing($idsAbiertas, array_column($response->json('data'), 'id'));
+    }
+
+    /**
+     * Valida que un filtro de estado inexistente se rechaza con el contrato de error.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo POS – RF-POS-002
+     *
+     * @return void
+     */
+    public function test_listar_comandas_rechaza_estado_invalido(): void
+    {
+        $response = $this->getJson('/api/comandas?estado=inventado');
+
+        $response->assertStatus(422)
+            ->assertJsonPath('status', 'error')
+            ->assertJsonValidationErrors(['estado']);
+    }
+
+    /**
      * Valida que registrar una comanda con mesa cambia el estado de la mesa a 'ocupada' (CC-34).
      *
      * @autor  Equipo SGCO-Chayito

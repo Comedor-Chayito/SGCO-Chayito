@@ -9,6 +9,12 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Comanda extends Model
 {
+    /** Estados de una cuenta que todavía no se cobra ni se cancela. */
+    public const ESTADOS_ABIERTOS = ['pendiente', 'en_preparacion', 'lista'];
+
+    /** Valor del filtro ?estado= que agrupa todos los ESTADOS_ABIERTOS. */
+    public const FILTRO_ABIERTAS = 'abiertas';
+
     protected $fillable = [
         'mesa_id',
         'usuario_id',

@@ -74,13 +74,13 @@ export async function obtenerColaCocina(filtroEstado = null) {
 }
 
 /**
- * Obtiene las comandas registradas, con filtro opcional por estado (ej. 'lista' para caja).
+ * Obtiene las comandas registradas, con filtro opcional por estado (ej. 'abiertas' para caja).
  *
  * @autor  manuelmv15
- * @fecha  2026-10-12
- * @módulo POS – US-POS-03 / RF-POS-002
+ * @fecha  2026-12-25
+ * @módulo POS – RF-POS-002
  *
- * @param   {string|null} [estado=null] Estado por el cual filtrar.
+ * @param   {string|null} [estado=null] Estado puntual o 'abiertas' (sin cobrar ni cancelar).
  * @returns {Promise<Array>} Lista de comandas con detalles, mesa y usuario.
  */
 export async function obtenerComandas(estado = null) {

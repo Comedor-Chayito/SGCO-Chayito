@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ActualizarEstadoComandaRequest;
+use App\Http\Requests\ListarComandasRequest;
 use App\Http\Requests\RegistrarComandaRequest;
 use App\Models\Comanda;
 use App\Services\ComandaService;
@@ -74,20 +75,20 @@ class ComandaController extends Controller
     }
 
     /**
-     * Devuelve el listado de comandas, con filtro opcional por estado (ej. ?estado=lista para caja).
+     * Devuelve el listado de comandas, con filtro opcional por estado (ej. ?estado=abiertas para caja).
      *
      * @autor  manuelmv15
      *
-     * @fecha  2026-10-12
+     * @fecha  2026-12-25
      *
-     * @módulo POS – US-POS-02 / RF-POS-001
+     * @módulo POS – RF-POS-002
      *
-     * @param  Request  $request  Solicitud con filtro de estado opcional.
+     * @param  ListarComandasRequest  $request  Solicitud con filtro de estado opcional y validado.
      * @return JsonResponse Lista de comandas con detalles, mesa y usuario.
      */
-    public function index(Request $request): JsonResponse
+    public function index(ListarComandasRequest $request): JsonResponse
     {
-        $comandas = $this->comandaService->listarComandas($request->query('estado'));
+        $comandas = $this->comandaService->listarComandas($request->validated()['estado'] ?? null);
 
         return response()->json([
             'status' => 'ok',

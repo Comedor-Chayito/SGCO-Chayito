@@ -1,8 +1,8 @@
 <script setup>
 /**
  * Pantalla de Cobro / Caja (CC-32).
- * Muestra las comandas marcadas como "listas" por la cocina y permite al cajero
- * seleccionar una, ingresar el monto recibido y procesar el cobro.
+ * Muestra las cuentas abiertas (sin cobrar ni cancelar) y permite al cajero buscar la del
+ * cliente por número de orden o de mesa, ingresar el monto recibido y procesar el cobro.
  * Al confirmar, llama al backend (POST /api/cobros) y redirige al ticket.
  *
  * @autor  Equipo SGCO-Chayito
@@ -21,7 +21,7 @@ import {
   MessageSquare,
   Utensils,
   Receipt,
-  ChefHat,
+  Search,
   ArrowRightLeft,
   ArrowDownCircle,
   DollarSign,
@@ -41,10 +41,22 @@ import EncabezadoOperacion from '@/shared/components/EncabezadoOperacion.vue';
 
 const router = useRouter();
 
-// Comandas que la cocina marcó como listas, leídas de la BD
-const comandasListas = ref([]);
+// Cuentas sin cobrar ni cancelar, leídas de la BD; el cliente llega a caja con su número
+const cuentasAbiertas = ref([]);
 
-// Sondeo periódico para ver las comandas que cocina va terminando
+// Texto con el que el cajero busca la cuenta: número de orden o de mesa
+const busqueda = ref('');
+
+const cuentasFiltradas = computed(() => {
+  const termino = busqueda.value.trim().replace(/^#/, '');
+  if (termino === '') return cuentasAbiertas.value;
+
+  return cuentasAbiertas.value.filter((comanda) =>
+    String(comanda.id) === termino || String(comanda.mesa?.numero ?? '') === termino
+  );
+});
+
+// Sondeo periódico para ver las cuentas nuevas que van registrando los meseros
 const INTERVALO_POLLING_MS = 3000;
 let pollingTimer = null;
 
@@ -149,20 +161,20 @@ function infoCanal(comanda) {
 }
 
 /**
- * Consulta en el backend las comandas en estado "lista" pendientes de cobro.
+ * Consulta en el backend las cuentas abiertas (sin cobrar ni cancelar) pendientes de cobro.
  *
  * @autor  manuelmv15
- * @fecha  2026-10-12
- * @módulo POS – US-POS-03 / RF-POS-002
+ * @fecha  2026-12-25
+ * @módulo POS – RF-POS-002
  *
  * @param {boolean} esSilencioso Si es true, no muestra error al fallar (sondeo de fondo).
  */
-async function cargarComandasListas(esSilencioso = false) {
+async function cargarCuentasAbiertas(esSilencioso = false) {
   try {
-    comandasListas.value = await obtenerComandas('lista');
+    cuentasAbiertas.value = await obtenerComandas('abiertas');
   } catch (error) {
     if (!esSilencioso) {
-      toast.error('Error al cargar las comandas listas para cobro.');
+      toast.error('Error al cargar las cuentas abiertas.');
     }
   }
 }
@@ -250,8 +262,8 @@ function formatearMoneda(valor) {
 
 onMounted(() => {
   cargarEstadoCaja();
-  cargarComandasListas();
-  pollingTimer = setInterval(() => cargarComandasListas(true), INTERVALO_POLLING_MS);
+  cargarCuentasAbiertas();
+  pollingTimer = setInterval(() => cargarCuentasAbiertas(true), INTERVALO_POLLING_MS);
 });
 
 onUnmounted(() => {
@@ -322,11 +334,11 @@ onUnmounted(() => {
         </RouterLink>
 
         <span
-          v-if="comandasListas.length > 0"
-          class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-100 text-[#2E7D4F] text-xs font-bold"
+          v-if="cuentasAbiertas.length > 0"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-blue-100 text-[#2B6CB0] text-xs font-bold"
         >
-          <CheckCircle2 :size="14" stroke-width="2.5" />
-          {{ comandasListas.length }} lista(s) para cobro
+          <Receipt :size="14" stroke-width="2.5" />
+          {{ cuentasAbiertas.length }} cuenta(s) abierta(s)
         </span>
       </template>
     </EncabezadoOperacion>
@@ -372,30 +384,63 @@ onUnmounted(() => {
       <aside class="w-full md:w-80 lg:w-96 border-b md:border-b-0 md:border-r border-[#E5E0DB] bg-white flex flex-col">
         <div class="px-4 py-3 border-b border-[#E5E0DB] flex items-center justify-between">
           <div class="flex items-center gap-2">
-            <ChefHat :size="16" class="text-[#2E7D4F]" stroke-width="2" />
-            <span class="text-sm font-bold text-[#3D3D3D]">Comandas listas</span>
+            <Receipt :size="16" class="text-[#2B6CB0]" stroke-width="2" />
+            <span class="text-sm font-bold text-[#3D3D3D]">Cuentas abiertas</span>
           </div>
-          <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-[#2E7D4F] text-xs font-bold">
-            {{ comandasListas.length }}
+          <span class="px-2 py-0.5 rounded-full bg-blue-100 text-[#2B6CB0] text-xs font-bold">
+            {{ cuentasAbiertas.length }}
           </span>
         </div>
 
-        <!-- Sin comandas listas -->
+        <!-- Búsqueda por el número que el cliente trae en su papel -->
+        <div class="px-3 pt-3">
+          <label for="buscar-cuenta" class="sr-only">Buscar por número de orden o de mesa</label>
+          <div class="relative">
+            <Search
+              :size="16"
+              class="absolute left-3 top-1/2 -translate-y-1/2 text-[#6B6B6B]"
+              stroke-width="2"
+            />
+            <input
+              id="buscar-cuenta"
+              v-model="busqueda"
+              type="search"
+              inputmode="numeric"
+              placeholder="N.º de orden o de mesa"
+              class="w-full min-h-[44px] pl-9 pr-3
+                rounded-xl border border-[#E5E0DB] bg-white
+                text-sm font-semibold text-[#3D3D3D]
+                focus:outline-none focus:ring-2 focus:ring-[#F26A21]/30 focus:border-[#F26A21]"
+            />
+          </div>
+        </div>
+
+        <!-- Sin cuentas abiertas o sin coincidencias -->
         <div
-          v-if="comandasListas.length === 0"
+          v-if="cuentasFiltradas.length === 0"
           class="flex-1 flex flex-col items-center justify-center p-8 text-center"
         >
           <div class="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#FAF7F4] border border-[#E5E0DB] mb-3">
             <Clock :size="32" class="text-zinc-300" stroke-width="1.5" />
           </div>
-          <p class="text-sm font-semibold text-zinc-600">Sin comandas en espera</p>
-          <p class="text-xs text-zinc-400 mt-1 max-w-[200px]">Cuando el cocinero marque una orden como lista, aparecerá aquí.</p>
+          <template v-if="cuentasAbiertas.length === 0">
+            <p class="text-sm font-semibold text-zinc-600">Sin cuentas abiertas</p>
+            <p class="text-xs text-zinc-400 mt-1 max-w-[200px]">
+              Cuando un mesero registre una orden, aparecerá aquí.
+            </p>
+          </template>
+          <template v-else>
+            <p class="text-sm font-semibold text-zinc-600">Sin coincidencias</p>
+            <p class="text-xs text-zinc-400 mt-1 max-w-[200px]">
+              No hay una cuenta abierta con la orden o mesa «{{ busqueda }}».
+            </p>
+          </template>
         </div>
 
-        <!-- Lista de comandas listas -->
+        <!-- Lista de cuentas abiertas -->
         <div v-else class="flex-1 overflow-y-auto p-3 space-y-2">
           <button
-            v-for="comanda in comandasListas"
+            v-for="comanda in cuentasFiltradas"
             :key="comanda.id"
             type="button"
             class="w-full text-left p-3 rounded-xl border transition-all cursor-pointer"
@@ -448,7 +493,7 @@ onUnmounted(() => {
                 <span v-if="comandaSeleccionada.usuario">· {{ comandaSeleccionada.usuario.name }}</span>
               </div>
             </div>
-            <span class="px-2.5 py-1 rounded-full bg-emerald-100 text-[#2E7D4F] text-xs font-bold">Lista</span>
+            <span class="px-2.5 py-1 rounded-full bg-blue-100 text-[#2B6CB0] text-xs font-bold">Abierta</span>
           </div>
 
           <!-- Desglose de platillos (pre-cuenta) -->
