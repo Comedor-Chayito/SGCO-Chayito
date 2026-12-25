@@ -60,6 +60,12 @@ const routes = [
     meta: { roles: ['cocinero', 'cocinera', 'administrador', 'socio'] },
   },
   {
+    path: '/menu-del-dia',
+    name: 'menu-del-dia',
+    component: () => import('@/features/inventario/views/MenuDelDia.vue'),
+    meta: { roles: ['cocinero', 'cocinera', 'administrador', 'socio'] },
+  },
+  {
     path: '/requisiciones/nueva',
     name: 'nueva-requisicion',
     component: () => import('@/features/inventario/views/FormularioRequisicion.vue'),

@@ -59,6 +59,27 @@ class PlatilloController extends Controller
     }
 
     /**
+     * Devuelve los platillos con su disponibilidad para que cocina o administración armen
+     * el menú del día.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo Inventario – US-ADM-03 / CC-106
+     *
+     * @return JsonResponse Platillos ordenados por categoría y nombre.
+     */
+    public function menuDelDia(): JsonResponse
+    {
+        return response()->json([
+            'status' => 'ok',
+            'message' => 'Menú del día obtenido.',
+            'data' => $this->platilloService->listarParaMenuDelDia(),
+        ]);
+    }
+
+    /**
      * Registra un nuevo platillo en el catálogo.
      *
      * @autor  Jeferson De La Cruz
