@@ -21,7 +21,7 @@ export const CUENTAS = {
   cocinero: {
     correo: 'cocinero@sgco-chayito.local',
     contrasena: 'Password123!',
-    inicio: '/cocina',
+    inicio: '/inventario',
   },
   contadora: {
     correo: 'contadora@sgco-chayito.local',

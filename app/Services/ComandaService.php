@@ -252,43 +252,17 @@ class ComandaService
     }
 
     /**
-     * Retorna las comandas activas para la cola de cocina en orden de llegada (FIFO).
+     * Cambia el estado de una cuenta abierta. Sin cola de cocina, el único cambio manual es
+     * cancelarla ("pagada" lo registra el cobro); al cancelar se libera la mesa si queda vacía.
      *
-     * @autor  Equipo SGCO-Chayito
+     * @autor  manuelmv15
      *
-     * @fecha  2026-09-19
+     * @fecha  2026-12-25
      *
-     * @módulo POS – US-POS-02 / RF-POS-001
-     *
-     * @param  string|null  $filtroEstado  Estado opcional para filtrar ('pendiente', 'en_preparacion').
-     * @return Collection<int, Comanda> Colección de comandas ordenadas por llegada.
-     */
-    public function listarColaCocina(?string $filtroEstado = null): Collection
-    {
-        $query = Comanda::with(['detalles.platillo', 'mesa', 'usuario'])
-            ->orderBy('created_at', 'asc');
-
-        if ($filtroEstado) {
-            $query->where('estado', $filtroEstado);
-        } else {
-            // Por defecto en cocina se muestran las pendientes y las que están en preparación
-            $query->whereIn('estado', ['pendiente', 'en_preparacion']);
-        }
-
-        return $query->get();
-    }
-
-    /**
-     * Actualiza el estado operativo de una comanda.
-     *
-     * @autor  Equipo SGCO-Chayito
-     *
-     * @fecha  2026-09-19
-     *
-     * @módulo POS – US-POS-02 / RF-POS-001
+     * @módulo POS – RF-POS-001
      *
      * @param  Comanda  $comanda  Instancia de la comanda a modificar.
-     * @param  string  $nuevoEstado  Nuevo valor para el campo estado (nunca "pagada": eso lo hace el cobro).
+     * @param  string  $nuevoEstado  Estado validado por ActualizarEstadoComandaRequest ("cancelada").
      * @return Comanda Comanda actualizada con relaciones cargadas.
      */
     public function actualizarEstado(Comanda $comanda, string $nuevoEstado): Comanda
@@ -318,28 +292,6 @@ class ComandaService
 
             return $comanda->load('detalles.platillo', 'mesa', 'usuario');
         });
-    }
-
-    /**
-     * Retorna las comandas que la cocina ya terminó (listas para cobro y pagadas),
-     * las más recientes primero, para que cocina sepa qué órdenes ya despachó.
-     *
-     * @autor  Equipo SGCO-Chayito
-     *
-     * @fecha  2026-09-19
-     *
-     * @módulo POS – US-POS-02 / RF-POS-001
-     *
-     * @param  int  $limite  Cantidad máxima de comandas a retornar.
-     * @return Collection<int, Comanda>
-     */
-    public function listarCompletadasRecientes(int $limite = 20): Collection
-    {
-        return Comanda::with(['detalles.platillo', 'mesa', 'usuario'])
-            ->whereIn('estado', ['lista', 'pagada'])
-            ->orderBy('updated_at', 'desc')
-            ->take($limite)
-            ->get();
     }
 
     /**

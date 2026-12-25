@@ -14,6 +14,7 @@ use Database\Seeders\PosSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\SubcategoriaEgresoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Route;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -342,55 +343,35 @@ class ProteccionRutasTest extends TestCase
     }
 
     /**
-     * 9. Módulo Cocina - Cola de Cocina e Impresión (role:cocinero|cocinera|administrador|socio).
+     * 9. Comedor a la vista: la cola de cocina y el ticket de cocina ya no existen para ningún rol.
      */
-    public function test_modulo_cocina_cola_e_impresion_protege_401_y_403(): void
+    public function test_cola_e_impresion_de_cocina_ya_no_existen(): void
     {
-        $rutas = [
-            ['GET', '/api/comandas/cocina'],
-            ['GET', "/api/comandas/{$this->comanda->id}/impresion"],
-        ];
+        $uris = collect(Route::getRoutes()->getRoutes())->map(fn ($ruta) => $ruta->uri());
 
-        // Sin token -> 401
-        foreach ($rutas as [$metodo, $url]) {
-            $this->json($metodo, $url)->assertStatus(401);
-        }
-
-        // Mesero, Cajero y Contadora -> 403
-        foreach ([$this->mesero, $this->cajero, $this->contadora] as $usuario) {
-            Sanctum::actingAs($usuario);
-            foreach ($rutas as [$metodo, $url]) {
-                $this->assertEquals(403, $this->json($metodo, $url)->status());
-            }
-        }
-
-        // Cocinero, Administrador y Socio -> 200
-        foreach ([$this->cocinero, $this->admin, $this->socio] as $usuario) {
-            Sanctum::actingAs($usuario);
-            $this->getJson('/api/comandas/cocina')->assertStatus(200);
-            $this->getJson("/api/comandas/{$this->comanda->id}/impresion")->assertStatus(200);
-        }
+        $this->assertNotContains('api/comandas/cocina', $uris);
+        $this->assertNotContains('api/comandas/{comanda}/impresion', $uris);
     }
 
     /**
-     * 10. Módulo Comandas - Cambio de Estado (role:cocinero|cocinera|cajero|administrador|socio).
+     * 10. Módulo Comandas - Cancelación (role:cajero|administrador|socio). Cocina ya no cambia estados.
      */
     public function test_modulo_comandas_cambio_estado_protege_401_y_403(): void
     {
         $url = "/api/comandas/{$this->comanda->id}/estado";
 
         // Sin token -> 401
-        $this->patchJson($url, ['estado' => 'en_preparacion'])->assertStatus(401);
+        $this->patchJson($url, ['estado' => 'cancelada'])->assertStatus(401);
 
-        // Mesero y Contadora -> 403
-        foreach ([$this->mesero, $this->contadora] as $usuario) {
+        // Mesero, Cocinero y Contadora -> 403
+        foreach ([$this->mesero, $this->cocinero, $this->contadora] as $usuario) {
             Sanctum::actingAs($usuario);
-            $this->patchJson($url, ['estado' => 'en_preparacion'])->assertStatus(403);
+            $this->patchJson($url, ['estado' => 'cancelada'])->assertStatus(403);
         }
 
-        // Cocinero, Cajero, Admin y Socio tienen autorización
-        Sanctum::actingAs($this->cocinero);
-        $this->assertNotEquals(403, $this->patchJson($url, ['estado' => 'en_preparacion'])->status());
+        // Cajero tiene autorización
+        Sanctum::actingAs($this->cajero);
+        $this->assertNotEquals(403, $this->patchJson($url, ['estado' => 'cancelada'])->status());
     }
 
     /**

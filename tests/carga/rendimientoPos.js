@@ -26,7 +26,7 @@ export const options = {
     'http_req_duration{endpoint:platillos}': UMBRAL,
     'http_req_duration{endpoint:mesas}': UMBRAL,
     'http_req_duration{endpoint:registrar-comanda}': UMBRAL,
-    'http_req_duration{endpoint:cola-cocina}': UMBRAL,
+    'http_req_duration{endpoint:cuentas-abiertas}': UMBRAL,
     http_req_failed: ['rate==0'],
     checks: ['rate==1'],
   },
@@ -34,23 +34,22 @@ export const options = {
 };
 
 /**
- * Inicia sesión como mesero y como cocinero, y elige un platillo disponible.
+ * Inicia sesión como mesero y elige un platillo disponible.
  *
  * @autor  manuelmv15
- * @fecha  2026-11-25
+ * @fecha  2026-12-25
  * @módulo Pruebas no funcionales – CC-159 (RNF rendimiento del POS)
  *
- * @returns {{tokenMesero: string, tokenCocina: string, platilloId: number}} Datos del flujo.
+ * @returns {{tokenMesero: string, platilloId: number}} Datos del flujo.
  */
 export function setup() {
   const tokenMesero = iniciarSesion('mesero');
-  const tokenCocina = iniciarSesion('cocinero');
 
-  return { tokenMesero, tokenCocina, platilloId: obtenerPlatilloDisponible(tokenMesero) };
+  return { tokenMesero, platilloId: obtenerPlatilloDisponible(tokenMesero) };
 }
 
 /**
- * Recorre una vez el flujo del POS: menú, mesas, registro de la comanda y cola de cocina.
+ * Recorre una vez el flujo del POS: menú, mesas, registro de la comanda y cuentas abiertas.
  *
  * @autor  manuelmv15
  * @fecha  2026-11-25
@@ -77,12 +76,12 @@ export default function (datos) {
     });
   });
 
-  group('cocina ve la comanda', () => {
-    const cola = http.get(
-      `${BASE_URL}/api/comandas/cocina`,
-      parametros(datos.tokenCocina, 'cola-cocina'),
+  group('mesero ve la cuenta abierta', () => {
+    const cuentas = http.get(
+      `${BASE_URL}/api/comandas?estado=abiertas`,
+      parametros(datos.tokenMesero, 'cuentas-abiertas'),
     );
-    check(cola, { 'cola de cocina responde 200': (r) => r.status === 200 });
+    check(cuentas, { 'cuentas abiertas responde 200': (r) => r.status === 200 });
   });
 
   sleep(1);

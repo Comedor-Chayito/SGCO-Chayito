@@ -1,6 +1,5 @@
 import {
   BarChart3,
-  ChefHat,
   ClipboardList,
   FileDown,
   Landmark,
@@ -25,7 +24,6 @@ export const ITEMS_NAVEGACION = [
     titulo: 'Operación',
     items: [
       { etiqueta: 'Punto de venta', ruta: 'pos', icono: ShoppingCart, roles: ['mesero', 'cajero', 'administrador', 'socio'] },
-      { etiqueta: 'Cocina', ruta: 'cocina', icono: ChefHat, roles: ['cocinero', 'cocinera', 'administrador', 'socio'] },
       { etiqueta: 'Caja', ruta: 'caja', icono: WalletCards, roles: ['cajero', 'administrador', 'socio'] },
     ],
   },

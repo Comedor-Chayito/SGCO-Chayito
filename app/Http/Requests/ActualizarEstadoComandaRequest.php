@@ -26,16 +26,15 @@ class ActualizarEstadoComandaRequest extends FormRequest
     }
 
     /**
-     * Reglas de validación para actualizar el estado de una comanda.
-     * Una comanda pagada o cancelada no puede cambiar de estado, por lo que una
-     * comanda ya pagada no regresa a la cola de cocina (CC-28 / CC-34).
-     * "pagada" no se acepta aquí: solo el cobro la registra, junto con su venta.
+     * Reglas para cambiar el estado de una comanda. En el comedor a la vista no hay cola de
+     * cocina: el único cambio manual es cancelar una cuenta abierta. "pagada" no se acepta
+     * aquí: solo el cobro la registra, junto con su venta.
      *
-     * @autor  Equipo SGCO-Chayito
+     * @autor  manuelmv15
      *
-     * @fecha  2026-09-19
+     * @fecha  2026-12-25
      *
-     * @módulo POS – US-POS-02 / RF-POS-001
+     * @módulo POS – RF-POS-001
      *
      * @return array<string, mixed>
      */
@@ -45,7 +44,7 @@ class ActualizarEstadoComandaRequest extends FormRequest
             'estado' => [
                 'required',
                 'string',
-                'in:pendiente,en_preparacion,lista,cancelada',
+                'in:cancelada',
                 function (string $attribute, mixed $value, Closure $fail): void {
                     $comanda = $this->route('comanda');
                     if (! ($comanda instanceof Comanda) && is_numeric($comanda)) {
@@ -79,8 +78,7 @@ class ActualizarEstadoComandaRequest extends FormRequest
     {
         return [
             'estado.required' => 'El estado de la comanda es obligatorio.',
-            'estado.in' => 'El estado debe ser: pendiente, en_preparacion, lista o cancelada. '
-                .'Una comanda solo se marca pagada al cobrarla en caja.',
+            'estado.in' => 'Solo se puede cancelar la comanda. Se marca pagada al cobrarla en caja.',
         ];
     }
 }

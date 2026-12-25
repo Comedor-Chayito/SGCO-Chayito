@@ -91,22 +91,6 @@ export async function asignarMesaComanda(idComanda, idMesa) {
 }
 
 /**
- * Obtiene la cola de comandas activas para la cocina en orden de llegada (FIFO).
- *
- * @autor  Equipo SGCO-Chayito
- * @fecha  2026-09-19
- * @módulo POS – US-POS-02 / RF-POS-001
- *
- * @param   {string|null} [filtroEstado=null] Filtro opcional por estado ('pendiente', 'en_preparacion').
- * @returns {Promise<Array>} Lista de comandas ordenadas cronológicamente con sus detalles.
- */
-export async function obtenerColaCocina(filtroEstado = null) {
-  const params = filtroEstado ? { estado: filtroEstado } : {};
-  const respuesta = await api.get('/comandas/cocina', { params });
-  return respuesta.data.data;
-}
-
-/**
  * Obtiene las comandas registradas, con filtro opcional por estado (ej. 'abiertas' para caja).
  *
  * @autor  manuelmv15
@@ -119,24 +103,6 @@ export async function obtenerColaCocina(filtroEstado = null) {
 export async function obtenerComandas(estado = null) {
   const params = estado ? { estado } : {};
   const respuesta = await api.get('/comandas', { params });
-  return respuesta.data.data;
-}
-
-/**
- * Actualiza el estado operativo de una comanda desde la pantalla de cocina o caja.
- *
- * @autor  Equipo SGCO-Chayito
- * @fecha  2026-09-19
- * @módulo POS – US-POS-02 / RF-POS-001
- *
- * @param   {number} idComanda   Identificador de la comanda.
- * @param   {string} nuevoEstado Nuevo estado ('pendiente', 'en_preparacion', 'lista', 'cancelada').
- * @returns {Promise<Object>} Comanda actualizada.
- */
-export async function actualizarEstadoComanda(idComanda, nuevoEstado) {
-  const respuesta = await api.patch(`/comandas/${idComanda}/estado`, {
-    estado: nuevoEstado,
-  });
   return respuesta.data.data;
 }
 
@@ -167,23 +133,5 @@ export async function procesarCobro(payload) {
  */
 export async function obtenerComprobante(ventaId) {
   const respuesta = await api.get(`/cobros/${ventaId}`);
-  return respuesta.data.data;
-}
-
-/**
- * Obtiene el formato de impresión térmica de una comanda para cocina (58 mm / 80 mm).
- *
- * @autor  Equipo SGCO-Chayito
- * @fecha  2026-09-20
- * @módulo POS – US-POS-02 / RF-POS-001 / Sec. 3.1.2
- *
- * @param   {number} idComanda Identificador de la comanda.
- * @param   {number} [ancho=58] Ancho del rollo térmico en mm (58 u 80).
- * @returns {Promise<Object>} Datos del ticket (líneas, texto plano, comandos ESC/POS).
- */
-export async function obtenerTicketImpresion(idComanda, ancho = 58) {
-  const respuesta = await api.get(`/comandas/${idComanda}/impresion`, {
-    params: { ancho },
-  });
   return respuesta.data.data;
 }

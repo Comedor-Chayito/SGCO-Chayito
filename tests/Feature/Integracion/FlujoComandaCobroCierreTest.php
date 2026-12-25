@@ -8,9 +8,10 @@ use App\Models\Mesa;
 use App\Models\Platillo;
 
 /**
- * CP-Q2-01: BPMN comanda → cocina → cobro → deducción → cierre de caja (CC-145).
- * El mesero registra, cocina prepara, el cajero cobra, el sistema descuenta la bodega
- * y el cajero cierra la caja con el cuadre del día.
+ * CP-Q2-01: BPMN comanda → cobro → deducción → cierre de caja (CC-145).
+ * El mesero registra, la cuenta queda abierta en caja, el cajero cobra, el sistema descuenta
+ * la bodega y el cajero cierra la caja con el cuadre del día. En el comedor a la vista no
+ * hay cola de cocina: la comida ya está servida en el buffet.
  *
  * @autor  Cristian Alexis Ventura Ventura
  *
@@ -31,7 +32,7 @@ class FlujoComandaCobroCierreTest extends IntegracionTestCase
      *
      * @return void
      */
-    public function test_cp_q2_01_e1_comanda_recorre_cocina_cobro_deduccion_y_cierre(): void
+    public function test_cp_q2_01_e1_comanda_recorre_caja_cobro_deduccion_y_cierre(): void
     {
         $pollo = Platillo::where('nombre', 'Pollo Asado')->firstOrFail();
         $arroz = Platillo::where('nombre', 'Arroz Blanco')->firstOrFail();
@@ -59,16 +60,12 @@ class FlujoComandaCobroCierreTest extends IntegracionTestCase
 
         $this->assertSame('ocupada', $mesa->fresh()->estado);
 
-        // Cocinero: la comanda entra a la cola y pasa a preparación y a lista
-        $this->como('cocinero');
-        $cola = $this->assertContratoOk($this->getJson('/api/comandas/cocina'))->json('data.activas');
-        $this->assertContains($comandaId, array_column($cola, 'id'));
-
-        $this->assertContratoOk($this->patchJson("/api/comandas/{$comandaId}/estado", ['estado' => 'en_preparacion']));
-        $this->assertContratoOk($this->patchJson("/api/comandas/{$comandaId}/estado", ['estado' => 'lista']));
+        // Cajero: la cuenta aparece entre las abiertas sin pasar por cocina
+        $this->como('cajero');
+        $abiertas = $this->assertContratoOk($this->getJson('/api/comandas?estado=abiertas'))->json('data');
+        $this->assertContains($comandaId, array_column($abiertas, 'id'));
 
         // Cajero: cobra con $10.00 y entrega $4.00 de cambio
-        $this->como('cajero');
         $this->assertContratoOk($this->postJson('/api/cobros', [
             'comanda_id' => $comandaId,
             'monto_recibido' => 10,

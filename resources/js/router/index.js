@@ -30,12 +30,6 @@ const routes = [
     meta: { roles: ['mesero', 'cajero', 'administrador', 'socio'] },
   },
   {
-    path: '/cocina',
-    name: 'cocina',
-    component: () => import('@/features/pos/views/ColaCocina.vue'),
-    meta: { roles: ['cocinero', 'cocinera', 'administrador', 'socio'] },
-  },
-  {
     path: '/caja',
     name: 'caja',
     component: () => import('@/features/pos/views/PantallaCobro.vue'),
@@ -58,10 +52,6 @@ const routes = [
     name: 'cierre-caja',
     component: () => import('@/features/pos/views/ReporteCierreCaja.vue'),
     meta: { roles: ['cajero', 'administrador', 'socio'], seccion: 'caja' },
-  },
-  {
-    path: '/pos/cocina',
-    redirect: '/cocina',
   },
   {
     path: '/inventario',
@@ -165,9 +155,10 @@ const router = createRouter({
  */
 export function obtenerRutaInicioPorRol(rol) {
   switch (rol) {
+    // Comedor a la vista: cocina no atiende comandas, trabaja con inventario y requisiciones
     case 'cocinero':
     case 'cocinera':
-      return { name: 'cocina' };
+      return { name: 'inventario' };
     case 'contadora':
       return { name: 'contabilidad' };
     case 'socio':

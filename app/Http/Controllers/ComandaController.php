@@ -9,9 +9,7 @@ use App\Http\Requests\ListarComandasRequest;
 use App\Http\Requests\RegistrarComandaRequest;
 use App\Models\Comanda;
 use App\Services\ComandaService;
-use App\Services\TicketImpresionService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 class ComandaController extends Controller
 {
@@ -25,12 +23,8 @@ class ComandaController extends Controller
      * @módulo POS – RF-POS-001
      *
      * @param  ComandaService  $comandaService  Servicio de lógica de negocio de comandas.
-     * @param  TicketImpresionService  $ticketImpresionService  Servicio de formateo térmico para cocina.
      */
-    public function __construct(
-        private readonly ComandaService $comandaService,
-        private readonly TicketImpresionService $ticketImpresionService
-    ) {}
+    public function __construct(private readonly ComandaService $comandaService) {}
 
     /**
      * Devuelve la lista de platillos disponibles en el menú del día.
@@ -172,52 +166,13 @@ class ComandaController extends Controller
     }
 
     /**
-     * Retorna la lista de comandas activas para la pantalla de cocina en orden FIFO.
+     * Cancela una cuenta abierta (único cambio de estado manual; "pagada" lo registra el cobro).
      *
-     * @autor  Equipo SGCO-Chayito
+     * @autor  manuelmv15
      *
-     * @fecha  2026-09-19
+     * @fecha  2026-12-25
      *
-     * @módulo POS – US-POS-02 / RF-POS-001
-     *
-     * @param  Request  $request  Solicitud con filtro de estado opcional.
-     * @return JsonResponse Lista de comandas activas para cocina.
-     */
-    public function colaCocina(Request $request): JsonResponse
-    {
-        $estado = $request->query('estado');
-
-        if ($estado === 'pagada') {
-            $completadas = $this->comandaService->listarCompletadasRecientes();
-
-            return response()->json([
-                'status' => 'ok',
-                'message' => 'Comandas completadas obtenidas.',
-                'data' => $completadas,
-            ]);
-        }
-
-        $activas = $this->comandaService->listarColaCocina($estado);
-        $completadas = $this->comandaService->listarCompletadasRecientes();
-
-        return response()->json([
-            'status' => 'ok',
-            'message' => 'Cola de cocina obtenida.',
-            'data' => [
-                'activas' => $activas,
-                'completadas' => $completadas,
-            ],
-        ]);
-    }
-
-    /**
-     * Actualiza el estado de una comanda específica.
-     *
-     * @autor  Equipo SGCO-Chayito
-     *
-     * @fecha  2026-09-19
-     *
-     * @módulo POS – US-POS-02 / RF-POS-001
+     * @módulo POS – RF-POS-001
      *
      * @param  ActualizarEstadoComandaRequest  $request  Datos validados con el nuevo estado.
      * @param  Comanda  $comanda  Instancia del modelo a actualizar.
@@ -234,31 +189,6 @@ class ComandaController extends Controller
             'status' => 'ok',
             'message' => 'Estado de la comanda actualizado correctamente.',
             'data' => $comandaActualizada,
-        ]);
-    }
-
-    /**
-     * Devuelve el formato de impresión térmica de la comanda para cocina (58 mm / 80 mm).
-     *
-     * @autor  Equipo SGCO-Chayito
-     *
-     * @fecha  2026-09-20
-     *
-     * @módulo POS – US-POS-02 / RF-POS-001 / Sec. 3.1.2
-     *
-     * @param  Request  $request  Solicitud con parámetro ?ancho=58|80
-     * @param  Comanda  $comanda  Instancia de la comanda.
-     * @return JsonResponse Payload con líneas formateadas, texto plano y comandos ESC/POS.
-     */
-    public function impresion(Request $request, Comanda $comanda): JsonResponse
-    {
-        $ancho = (int) $request->query('ancho', 58);
-        $ticket = $this->ticketImpresionService->generarTicketCocina($comanda, $ancho);
-
-        return response()->json([
-            'status' => 'ok',
-            'message' => 'Ticket de cocina generado correctamente.',
-            'data' => $ticket,
         ]);
     }
 }

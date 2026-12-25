@@ -850,47 +850,26 @@ class CobroTest extends TestCase
     }
 
     /**
-     * Valida que una comanda pagada se excluye de la cola activa de cocina (CC-34).
+     * Valida que una comanda pagada deja de figurar entre las cuentas abiertas de caja (CC-34).
      *
-     * @autor  Equipo SGCO-Chayito
+     * @autor  manuelmv15
      *
-     * @fecha  2026-10-13
+     * @fecha  2026-12-25
      *
-     * @módulo POS – US-POS-03 / CC-34
+     * @módulo POS – RF-POS-002 / CC-34
      */
-    public function test_comanda_pagada_se_excluye_de_cola_de_cocina_activa(): void
+    public function test_comanda_pagada_se_excluye_de_cuentas_abiertas(): void
     {
-        // La cola es de cocina y el cobro de caja: cada consulta va con su rol (CC-97)
-        Role::firstOrCreate(['name' => 'cocinero', 'guard_name' => 'web']);
-        $cocinero = User::factory()->create();
-        $cocinero->assignRole('cocinero');
-        Sanctum::actingAs($cocinero);
-
-        // Inicialmente está pendiente y debe figurar en la cola activa
-        $resActivasAntes = $this->getJson('/api/comandas/cocina');
-        $resActivasAntes->assertStatus(200);
-        $idsAntes = collect($resActivasAntes->json('data.activas'))->pluck('id')->all();
+        $idsAntes = collect($this->getJson('/api/comandas?estado=abiertas')->json('data'))->pluck('id')->all();
         $this->assertContains($this->comanda->id, $idsAntes);
 
-        // Procesamos el cobro
-        Sanctum::actingAs($this->cajero);
         $this->postJson('/api/cobros', [
             'comanda_id' => $this->comanda->id,
             'monto_recibido' => 10.00,
         ])->assertStatus(201);
 
-        // Ya no debe figurar en la cola activa
-        Sanctum::actingAs($cocinero);
-        $resActivasDespues = $this->getJson('/api/comandas/cocina');
-        $resActivasDespues->assertStatus(200);
-        $idsDespues = collect($resActivasDespues->json('data.activas'))->pluck('id')->all();
+        $idsDespues = collect($this->getJson('/api/comandas?estado=abiertas')->json('data'))->pluck('id')->all();
         $this->assertNotContains($this->comanda->id, $idsDespues);
-
-        // Pero sí debe figurar en completadas recientes
-        $resCompletadas = $this->getJson('/api/comandas/cocina?estado=pagada');
-        $resCompletadas->assertStatus(200);
-        $idsCompletadas = collect($resCompletadas->json('data'))->pluck('id')->all();
-        $this->assertContains($this->comanda->id, $idsCompletadas);
     }
 
     /**
@@ -907,7 +886,7 @@ class CobroTest extends TestCase
         $this->comanda->update(['estado' => 'pagada']);
 
         $response = $this->patchJson('/api/comandas/'.$this->comanda->id.'/estado', [
-            'estado' => 'lista',
+            'estado' => 'cancelada',
         ]);
 
         $response->assertStatus(422)
@@ -933,7 +912,7 @@ class CobroTest extends TestCase
         $this->comanda->update(['estado' => 'cancelada']);
 
         $response = $this->patchJson('/api/comandas/'.$this->comanda->id.'/estado', [
-            'estado' => 'lista',
+            'estado' => 'cancelada',
         ]);
 
         $response->assertStatus(422)

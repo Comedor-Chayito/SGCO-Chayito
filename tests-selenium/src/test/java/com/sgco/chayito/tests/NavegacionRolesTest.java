@@ -52,14 +52,15 @@ public class NavegacionRolesTest extends BaseTest {
                 "El rol mostrado en la barra lateral debe ser mesero.");
     }
 
-    @Test(description = "CP-NAV-01-D: Redirección inicial de Cocinero a /cocina")
+    @Test(description = "CP-NAV-01-D: Redirección inicial de Cocinero a /inventario")
     public void testRedireccionCocinero() {
         iniciarSesionComo("cocinero@sgco-chayito.local", "Password123!");
         NavigationPage nav = new NavigationPage(driver);
-        nav.esperarUrlContiene("/cocina");
+        nav.esperarUrlContiene("/inventario");
 
-        Assert.assertTrue(driver.getCurrentUrl().contains("/cocina"),
-                "El cocinero debe ser redirigido a la cola de Cocina.");
+        // Comedor a la vista: cocina no atiende comandas, trabaja con inventario y requisiciones
+        Assert.assertTrue(driver.getCurrentUrl().contains("/inventario"),
+                "El cocinero debe ser redirigido a Inventario.");
         Assert.assertEquals(nav.obtenerRolUsuario(), "cocinero",
                 "El rol mostrado en la barra lateral debe ser cocinero.");
     }

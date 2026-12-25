@@ -3,36 +3,38 @@
 namespace Tests\Feature\Api;
 
 use App\Models\Comanda;
+use App\Models\Mesa;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Route;
 use Laravel\Sanctum\Sanctum;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 /**
- * Pruebas del flujo de estados de comanda en cocina:
- * pendiente → en_preparacion → lista → pagada (US-POS-02 / CC-28).
+ * Pruebas del cambio manual de estado de una comanda. En el comedor a la vista no hay cola
+ * de cocina: el único cambio manual es cancelar una cuenta abierta, y lo hace caja.
  *
  * @autor  manuelmv15
  *
- * @fecha  2026-10-12
+ * @fecha  2026-12-25
  *
- * @módulo POS – US-POS-02 / RF-POS-001
+ * @módulo POS – RF-POS-001
  */
 class EstadoComandaTest extends TestCase
 {
     use RefreshDatabase;
 
-    protected User $usuario;
+    protected User $cajero;
 
     /**
-     * Configuración inicial antes de cada prueba.
+     * Prepara un cajero autenticado.
      *
      * @autor  manuelmv15
      *
-     * @fecha  2026-10-12
+     * @fecha  2026-12-25
      *
-     * @módulo POS – US-POS-02 / RF-POS-001
+     * @módulo POS – RF-POS-001
      *
      * @return void
      */
@@ -40,143 +42,149 @@ class EstadoComandaTest extends TestCase
     {
         parent::setUp();
 
-        // Cocina consulta la cola y cambia estados (CLAUDE.md §9, CC-97)
-        Role::firstOrCreate(['name' => 'cocinero', 'guard_name' => 'web']);
-        Role::firstOrCreate(['name' => 'cajero', 'guard_name' => 'web']);
+        foreach (['cajero', 'cocinero'] as $rol) {
+            Role::firstOrCreate(['name' => $rol, 'guard_name' => 'web']);
+        }
 
-        $this->usuario = User::factory()->create();
-        $this->usuario->assignRole('cocinero');
-        Sanctum::actingAs($this->usuario);
+        $this->cajero = User::factory()->create();
+        $this->cajero->assignRole('cajero');
+        Sanctum::actingAs($this->cajero);
     }
 
     /**
-     * Crea una comanda para llevar con el estado indicado.
+     * Crea una cuenta en el estado indicado.
      *
      * @autor  manuelmv15
      *
-     * @fecha  2026-10-12
+     * @fecha  2026-12-25
      *
-     * @módulo POS – US-POS-02 / RF-POS-001
+     * @módulo POS – RF-POS-001
      *
-     * @param  string  $estado  Estado inicial de la comanda.
+     * @param  string  $estado  Estado de la cuenta.
+     * @param  int|null  $mesaId  Mesa de la cuenta, si tiene.
      * @return Comanda
      */
-    private function crearComanda(string $estado): Comanda
+    private function crearComanda(string $estado, ?int $mesaId = null): Comanda
     {
         return Comanda::create([
-            'usuario_id' => $this->usuario->id,
-            'canal' => 'para_llevar',
+            'usuario_id' => $this->cajero->id,
+            'mesa_id' => $mesaId,
+            'canal' => $mesaId ? 'mesa' : 'para_llevar',
             'estado' => $estado,
             'subtotal' => 5.00,
         ]);
     }
 
     /**
-     * Valida que cocina puede marcar una comanda como lista y que el estado persiste en BD.
+     * Valida que caja cancela una cuenta abierta y la mesa queda libre si no tiene otras.
      *
      * @autor  manuelmv15
      *
-     * @fecha  2026-10-12
+     * @fecha  2026-12-25
      *
-     * @módulo POS – US-POS-02 / RF-POS-001
+     * @módulo POS – RF-POS-001
      *
      * @return void
      */
-    public function test_cocina_puede_marcar_comanda_como_lista(): void
+    public function test_caja_cancela_cuenta_abierta_y_libera_la_mesa(): void
     {
-        $comanda = $this->crearComanda('en_preparacion');
+        $mesa = Mesa::create(['numero' => 1, 'capacidad' => 4, 'estado' => 'ocupada']);
+        $comanda = $this->crearComanda('pendiente', $mesa->id);
 
-        $response = $this->patchJson("/api/comandas/{$comanda->id}/estado", ['estado' => 'lista']);
+        $response = $this->patchJson("/api/comandas/{$comanda->id}/estado", ['estado' => 'cancelada']);
 
         $response->assertStatus(200)
             ->assertJsonPath('status', 'ok')
-            ->assertJsonPath('data.estado', 'lista');
+            ->assertJsonPath('data.estado', 'cancelada');
 
-        $this->assertDatabaseHas('comandas', ['id' => $comanda->id, 'estado' => 'lista']);
+        $this->assertSame('libre', $mesa->fresh()->estado);
     }
 
     /**
-     * Valida que la cola de cocina separa activas (pendiente, en_preparacion)
-     * de completadas (lista, pagada), de modo que una lista no vuelve a la cola.
+     * Valida que los estados de la antigua cola de cocina ya no se aceptan.
      *
      * @autor  manuelmv15
      *
-     * @fecha  2026-10-12
+     * @fecha  2026-12-25
      *
-     * @módulo POS – US-POS-02 / RF-POS-001
+     * @módulo POS – RF-POS-001
      *
      * @return void
      */
-    public function test_cola_cocina_muestra_listas_y_pagadas_como_completadas(): void
+    public function test_rechaza_estados_de_la_antigua_cola_de_cocina(): void
     {
-        $pendiente = $this->crearComanda('pendiente');
-        $enPreparacion = $this->crearComanda('en_preparacion');
-        $lista = $this->crearComanda('lista');
-        $pagada = $this->crearComanda('pagada');
-        $this->crearComanda('cancelada');
+        $comanda = $this->crearComanda('pendiente');
 
-        $response = $this->getJson('/api/comandas/cocina');
+        foreach (['pendiente', 'en_preparacion', 'lista', 'pagada'] as $estado) {
+            $this->patchJson("/api/comandas/{$comanda->id}/estado", ['estado' => $estado])
+                ->assertStatus(422)
+                ->assertJsonPath('status', 'error')
+                ->assertJsonValidationErrors(['estado']);
+        }
 
-        $response->assertStatus(200)
-            ->assertJsonCount(2, 'data.activas')
-            ->assertJsonCount(2, 'data.completadas');
-
-        $idsActivas = collect($response->json('data.activas'))->pluck('id')->all();
-        $idsCompletadas = collect($response->json('data.completadas'))->pluck('id')->all();
-
-        $this->assertEqualsCanonicalizing([$pendiente->id, $enPreparacion->id], $idsActivas);
-        $this->assertEqualsCanonicalizing([$lista->id, $pagada->id], $idsCompletadas);
+        $this->assertSame('pendiente', $comanda->fresh()->estado);
     }
 
     /**
-     * Valida que caja puede consultar solo las comandas listas para cobro.
+     * Valida que una cuenta pagada no se puede cancelar.
      *
      * @autor  manuelmv15
      *
-     * @fecha  2026-10-12
+     * @fecha  2026-12-25
      *
-     * @módulo POS – US-POS-03 / RF-POS-002
-     *
-     * @return void
-     */
-    public function test_caja_lista_solo_comandas_listas(): void
-    {
-        $lista = $this->crearComanda('lista');
-        $this->crearComanda('en_preparacion');
-        $this->crearComanda('pagada');
-
-        // El listado para cobro es exclusivo de caja (CC-97)
-        $cajero = User::factory()->create();
-        $cajero->assignRole('cajero');
-        Sanctum::actingAs($cajero);
-
-        $response = $this->getJson('/api/comandas?estado=lista');
-
-        $response->assertStatus(200)
-            ->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.id', $lista->id);
-    }
-
-    /**
-     * Valida que una comanda ya pagada no puede regresar a la cola de cocina.
-     *
-     * @autor  manuelmv15
-     *
-     * @fecha  2026-10-12
-     *
-     * @módulo POS – US-POS-02 / RF-POS-001
+     * @módulo POS – RF-POS-001
      *
      * @return void
      */
-    public function test_comanda_pagada_no_puede_reactivarse(): void
+    public function test_comanda_pagada_no_puede_cancelarse(): void
     {
         $comanda = $this->crearComanda('pagada');
 
-        $response = $this->patchJson("/api/comandas/{$comanda->id}/estado", ['estado' => 'pendiente']);
-
-        $response->assertStatus(422)
+        $this->patchJson("/api/comandas/{$comanda->id}/estado", ['estado' => 'cancelada'])
+            ->assertStatus(422)
             ->assertJsonValidationErrors(['estado']);
 
-        $this->assertDatabaseHas('comandas', ['id' => $comanda->id, 'estado' => 'pagada']);
+        $this->assertSame('pagada', $comanda->fresh()->estado);
+    }
+
+    /**
+     * Valida que cocina ya no cambia el estado de las comandas.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo POS – RF-POS-001 / RF-ADM-008
+     *
+     * @return void
+     */
+    public function test_cocinero_no_cambia_estado_de_comandas(): void
+    {
+        $comanda = $this->crearComanda('pendiente');
+        $cocinero = User::factory()->create();
+        $cocinero->assignRole('cocinero');
+        Sanctum::actingAs($cocinero);
+
+        $this->patchJson("/api/comandas/{$comanda->id}/estado", ['estado' => 'cancelada'])
+            ->assertStatus(403);
+    }
+
+    /**
+     * Valida que la cola de cocina y el ticket de cocina ya no existen.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo POS – RF-POS-001
+     *
+     * @return void
+     */
+    public function test_cola_y_ticket_de_cocina_ya_no_existen(): void
+    {
+        $uris = collect(Route::getRoutes()->getRoutes())->map(fn ($ruta) => $ruta->uri());
+
+        $this->assertNotContains('api/comandas/cocina', $uris);
+        $this->assertNotContains('api/comandas/{comanda}/impresion', $uris);
     }
 }

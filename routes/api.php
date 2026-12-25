@@ -159,16 +159,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/comandas', [ComandaController::class, 'index'])
         ->middleware('role:mesero|cajero|administrador|socio');
 
-    // US-POS-02: Cola de cocina y cambio de estado (CC-27 / CC-28)
-    // IMPORTANTE: /comandas/cocina debe ir antes de /comandas/{comanda} para evitar conflicto de rutas
-    Route::middleware('role:cocinero|cocinera|administrador|socio')->group(function () {
-        Route::get('/comandas/cocina', [ComandaController::class, 'colaCocina']);
-        Route::get('/comandas/{comanda}/impresion', [ComandaController::class, 'impresion']);
-    });
-
-    // El cajero cambia el estado al cobrar o cancelar; cocina al preparar
+    // Comedor a la vista: no hay cola de cocina; el único cambio manual de estado es cancelar
     Route::patch('/comandas/{comanda}/estado', [ComandaController::class, 'actualizarEstado'])
-        ->middleware('role:cocinero|cocinera|cajero|administrador|socio');
+        ->middleware('role:cajero|administrador|socio');
 
     // CC-113 / CC-115 / CC-116 / CC-117: movimientos exclusivos de administracion y socios.
     Route::middleware('role:administrador|socio')->group(function () {

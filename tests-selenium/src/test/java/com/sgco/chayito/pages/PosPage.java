@@ -120,7 +120,7 @@ public class PosPage extends BasePage {
         try {
             return wait.until(d -> {
                 String textoPagina = d.getPageSource();
-                return textoPagina.contains("registrada") || textoPagina.contains("cola de cocina") || textoPagina.contains("Comanda #");
+                return textoPagina.contains("registrada") || textoPagina.contains("Comanda #");
             });
         } catch (Exception e) {
             return false;

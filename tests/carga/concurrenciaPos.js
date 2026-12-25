@@ -1,5 +1,6 @@
 // CP-Q4-02 — Carga: 5 usuarios concurrentes sin degradación (respuestas ≤ 2.0 s y sin errores).
-// CC-160 · RNF de CLAUDE.md §11. Simula un turno: 3 meseros, 1 cocinero y 1 cajero a la vez.
+// CC-160 · RNF de CLAUDE.md §11. Simula un turno: 4 meseros (3 registran, 1 revisa cuentas) y
+// 1 cajero a la vez. En el comedor a la vista no hay cola de cocina.
 import http from 'k6/http';
 import { check, sleep } from 'k6';
 import {
@@ -17,7 +18,7 @@ const UMBRAL = [`p(95)<${LIMITE_RESPUESTA_MS}`];
 export const options = {
   scenarios: {
     meseros: { executor: 'constant-vus', vus: 3, duration: DURACION, exec: 'flujoMesero' },
-    cocina: { executor: 'constant-vus', vus: 1, duration: DURACION, exec: 'flujoCocina' },
+    cuentas: { executor: 'constant-vus', vus: 1, duration: DURACION, exec: 'flujoCuentasMesero' },
     caja: { executor: 'constant-vus', vus: 1, duration: DURACION, exec: 'flujoCaja' },
   },
   thresholds: {
@@ -25,7 +26,7 @@ export const options = {
     'http_req_duration{endpoint:platillos}': UMBRAL,
     'http_req_duration{endpoint:mesas}': UMBRAL,
     'http_req_duration{endpoint:registrar-comanda}': UMBRAL,
-    'http_req_duration{endpoint:cola-cocina}': UMBRAL,
+    'http_req_duration{endpoint:cuentas-abiertas}': UMBRAL,
     'http_req_duration{endpoint:comandas-caja}': UMBRAL,
     http_req_failed: ['rate<0.01'],
     checks: ['rate>0.99'],
@@ -48,7 +49,6 @@ export function setup() {
 
   return {
     tokenMesero,
-    tokenCocina: iniciarSesion('cocinero'),
     tokenCaja: iniciarSesion('cajero'),
     platilloId: obtenerPlatilloDisponible(tokenMesero),
   };
@@ -94,21 +94,21 @@ export function flujoMesero(datos) {
 }
 
 /**
- * Cocinero: refresca la cola de comandas pendientes.
+ * Mesero: refresca las cuentas abiertas para anotar el total o agregarles ítems.
  *
  * @autor  manuelmv15
- * @fecha  2026-11-25
+ * @fecha  2026-12-25
  * @módulo Pruebas no funcionales – CC-160 (RNF 5 usuarios concurrentes)
  *
  * @param   {object} datos Datos devueltos por setup().
  * @returns {void}
  */
-export function flujoCocina(datos) {
-  const cola = http.get(
-    `${BASE_URL}/api/comandas/cocina`,
-    parametros(datos.tokenCocina, 'cola-cocina'),
+export function flujoCuentasMesero(datos) {
+  const cuentas = http.get(
+    `${BASE_URL}/api/comandas?estado=abiertas`,
+    parametros(datos.tokenMesero, 'cuentas-abiertas'),
   );
-  check(cola, { 'cola de cocina responde 200': (r) => r.status === 200 });
+  check(cuentas, { 'cuentas abiertas responde 200': (r) => r.status === 200 });
 
   pausaDeUsuario();
 }

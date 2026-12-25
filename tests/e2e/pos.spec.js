@@ -320,6 +320,13 @@ test.describe('POS - Comedor a la vista: órdenes abiertas y mesas', () => {
   test('muestra las cuentas abiertas con número y total, y filtra por orden', async ({ page }) => {
     await page.goto('/pos');
 
+    // Plegada por defecto: solo el contador a la vista
+    const alternar = page.getByTestId('alternar-cuentas');
+    await expect(alternar).toContainText('1');
+    await expect(alternar).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByTestId('cuenta-55')).toBeHidden();
+    await alternar.click();
+
     const cuenta = page.getByTestId('cuenta-55');
     await expect(cuenta).toContainText('Orden #55');
     await expect(cuenta).toContainText('$3.50');
@@ -351,6 +358,7 @@ test.describe('POS - Comedor a la vista: órdenes abiertas y mesas', () => {
     });
 
     await page.goto('/pos');
+    await page.getByTestId('alternar-cuentas').click();
     await page.getByTestId('cuenta-55').click();
     await page.getByTestId('agregar-a-orden-55').click();
     await expect(page.getByText('Agregar a orden #55').first()).toBeVisible();
@@ -382,6 +390,7 @@ test.describe('POS - Comedor a la vista: órdenes abiertas y mesas', () => {
     });
 
     await page.goto('/pos');
+    await page.getByTestId('alternar-cuentas').click();
     await page.getByTestId('cuenta-55').click();
     await page.getByTestId('asignar-mesa-orden-55').click();
     await expect(page.getByText('Elige la mesa de la orden #55')).toBeVisible();
