@@ -47,8 +47,11 @@ test.describe('Caja - retiros y métodos de pago', () => {
   });
 
   test('con tarjeta o transferencia no se pide monto ni se muestra cambio', async ({ page }) => {
-    const primeraComanda = page.locator('aside button').first();
-    test.skip(!(await primeraComanda.isVisible()), 'No hay comandas en estado lista para cobrar');
+    // Solo los botones de cuenta: el menú lateral de la app también es un <aside>
+    const primeraComanda = page.locator('aside button', { hasText: /Orden #\d+/ }).first();
+    // La lista carga en segundo plano: se espera un momento antes de decidir si hay cuentas
+    await primeraComanda.waitFor({ timeout: 5000 }).catch(() => {});
+    test.skip(!(await primeraComanda.isVisible()), 'No hay cuentas abiertas para cobrar');
 
     await primeraComanda.click();
     await expect(page.locator('#monto-recibido')).toBeVisible();
@@ -112,3 +115,116 @@ test.describe('Caja - retiros y métodos de pago', () => {
   });
 });
 
+
+test.describe('Caja - comprobante junto a la lista de cuentas', () => {
+  const responder = (data, status = 200) => ({
+    status,
+    contentType: 'application/json',
+    body: JSON.stringify({ status: 'ok', message: '', data }),
+  });
+
+  const CUENTAS = [
+    {
+      id: 23,
+      canal: 'mesa',
+      estado: 'pendiente',
+      subtotal: '0.50',
+      mesa: { id: 3, numero: 3 },
+      usuario: { id: 2, name: 'Mesero E2E' },
+      detalles: [
+        { id: 1, cantidad: 1, precio_unitario: '0.50', platillo: { nombre: 'Ensalada Fresca' } },
+      ],
+    },
+    {
+      id: 22,
+      canal: 'mesa',
+      estado: 'pendiente',
+      subtotal: '1.10',
+      mesa: { id: 1, numero: 1 },
+      usuario: { id: 2, name: 'Mesero E2E' },
+      detalles: [
+        { id: 2, cantidad: 2, precio_unitario: '0.55', platillo: { nombre: 'Tortillas' } },
+      ],
+    },
+  ];
+
+  test.beforeEach(async ({ page }) => {
+    // Sesión de cajero simulada y API de caja simulada: no se cobra nada real
+    await page.addInitScript(() => {
+      localStorage.setItem('sgco_token', 'token-e2e-caja');
+      localStorage.setItem(
+        'sgco_usuario',
+        JSON.stringify({ id: 4, name: 'Cajero E2E', rol: 'cajero' }),
+      );
+    });
+    await page.route('**/api/auth/usuario', (route) => route.fulfill(responder({
+      id: 4, name: 'Cajero E2E', rol: 'cajero', roles: [{ name: 'cajero' }],
+    })));
+    await page.route('**/api/aperturas-caja/turno*', (route) => route.fulfill(responder({
+      id: 1, caja_cerrada: false,
+    })));
+  });
+
+  test('al cobrar muestra el comprobante y la lista sigue a la izquierda', async ({ page }) => {
+    let cobrada = false;
+    await page.route(
+      (url) => url.pathname.endsWith('/api/comandas')
+        && url.searchParams.get('estado') === 'abiertas',
+      (route) => route.fulfill(responder(cobrada ? CUENTAS.slice(1) : CUENTAS)),
+    );
+    await page.route('**/api/cobros', (route) => {
+      cobrada = true;
+      return route.fulfill(responder({
+        id: 6,
+        total: '0.50',
+        monto_recibido: '0.50',
+        cambio: '0.00',
+        metodo_pago: 'tarjeta',
+        created_at: '2026-12-25T21:01:00Z',
+        usuario: { id: 4, name: 'Cajero E2E' },
+        comanda: CUENTAS[0],
+      }, 201));
+    });
+
+    await page.goto('/caja');
+    await page.locator('aside button', { hasText: 'Orden #23' }).click();
+    await page.locator('#btn-metodo-tarjeta').click();
+    await page.locator('#btn-confirmar-cobro').click();
+
+    await expect(page).toHaveURL(/\/caja$/);
+    const comprobante = page.locator('#panel-comprobante');
+    await expect(comprobante).toContainText('Cobro registrado');
+    await expect(comprobante.locator('#ticket-imprimible')).toContainText('#6');
+    await expect(comprobante.locator('#ticket-imprimible')).toContainText('Ensalada Fresca');
+
+    // La lista sigue visible y ya no trae la cuenta cobrada
+    await expect(page.locator('aside button', { hasText: 'Orden #22' })).toBeVisible();
+    await expect(page.locator('aside button', { hasText: 'Orden #23' })).toBeHidden();
+
+    await page.locator('#btn-siguiente-cobro').click();
+    await expect(comprobante).toBeHidden();
+    await expect(page.getByText('Selecciona una comanda')).toBeVisible();
+  });
+
+  test('elegir otra cuenta reemplaza el comprobante por su pre-cuenta', async ({ page }) => {
+    await page.route(
+      (url) => url.pathname.endsWith('/api/comandas')
+        && url.searchParams.get('estado') === 'abiertas',
+      (route) => route.fulfill(responder(CUENTAS)),
+    );
+    await page.route('**/api/cobros', (route) => route.fulfill(responder({
+      id: 7, total: '0.50', monto_recibido: '0.50', cambio: '0.00', metodo_pago: 'tarjeta',
+      created_at: '2026-12-25T21:01:00Z', comanda: CUENTAS[0],
+    }, 201)));
+
+    await page.goto('/caja');
+    await page.locator('aside button', { hasText: 'Orden #23' }).click();
+    await page.locator('#btn-metodo-tarjeta').click();
+    await page.locator('#btn-confirmar-cobro').click();
+    await expect(page.locator('#panel-comprobante')).toBeVisible();
+
+    await page.locator('aside button', { hasText: 'Orden #22' }).click();
+    await expect(page.locator('#panel-comprobante')).toBeHidden();
+    await expect(page.getByText('Pre-cuenta')).toBeVisible();
+  });
+});

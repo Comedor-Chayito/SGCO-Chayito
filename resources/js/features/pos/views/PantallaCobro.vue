@@ -10,7 +10,6 @@
  * @módulo POS – US-POS-03 / RF-POS-002
  */
 import { ref, computed, onMounted, onUnmounted } from 'vue';
-import { useRouter } from 'vue-router';
 import {
   ShoppingBag,
   CreditCard,
@@ -29,6 +28,7 @@ import {
   AlertTriangle,
   Lock,
   ClipboardList,
+  Printer,
 } from '@lucide/vue';
 import { Toaster, toast } from 'vue-sonner';
 import { obtenerComandas, procesarCobro } from '@/features/pos/services/posService.js';
@@ -38,8 +38,7 @@ import PanelRetiros from '@/features/pos/components/PanelRetiros.vue';
 import PanelMovimientosTurno from '@/features/pos/components/PanelMovimientosTurno.vue';
 import PanelSaldoInicial from '@/features/pos/components/PanelSaldoInicial.vue';
 import EncabezadoOperacion from '@/shared/components/EncabezadoOperacion.vue';
-
-const router = useRouter();
+import ComprobanteVenta from '@/features/pos/components/ComprobanteVenta.vue';
 
 // Cuentas sin cobrar ni cancelar, leídas de la BD; el cliente llega a caja con su número
 const cuentasAbiertas = ref([]);
@@ -62,6 +61,9 @@ let pollingTimer = null;
 
 // Comanda seleccionada para cobrar
 const comandaSeleccionada = ref(null);
+
+// Venta recién cobrada: su comprobante queda en el panel derecho y la lista sigue a la izquierda
+const ventaReciente = ref(null);
 
 const procesando = ref(false);
 
@@ -207,18 +209,20 @@ async function cargarEstadoCaja() {
  * @param {Object} comanda Comanda a seleccionar.
  */
 function seleccionarComanda(comanda) {
+  ventaReciente.value = null;
   comandaSeleccionada.value = comanda;
   seleccionarMetodo('efectivo');
   limpiar();
 }
 
 /**
- * Confirma el cobro de la comanda seleccionada llamando al backend.
- * Si es exitoso, navega al ticket (la BD ya deja la comanda en "pagada").
+ * Confirma el cobro de la comanda seleccionada llamando al backend. Si es exitoso,
+ * muestra el comprobante en el panel derecho sin salir de la pantalla y refresca la lista
+ * de cuentas abiertas (la BD ya deja la comanda en "pagada").
  *
- * @autor  Equipo SGCO-Chayito
- * @fecha  2026-10-07
- * @módulo POS – US-POS-03 / RF-POS-002
+ * @autor  manuelmv15
+ * @fecha  2026-12-25
+ * @módulo POS – RF-POS-002
  */
 async function confirmarCobro() {
   if (!comandaSeleccionada.value || !esSuficiente.value || cajaBloqueada.value) return;
@@ -237,13 +241,26 @@ async function confirmarCobro() {
         : 'Cobro procesado.'
     );
 
-    // Navegar al ticket con el ID de la venta
-    router.push({ name: 'ticket-venta', params: { id: venta.id } });
+    ventaReciente.value = venta;
+    comandaSeleccionada.value = null;
+    limpiar();
+    cargarCuentasAbiertas(true);
   } catch (error) {
     toast.error(error.response?.data?.message || 'No se pudo procesar el cobro. Intenta de nuevo.');
   } finally {
     procesando.value = false;
   }
+}
+
+/**
+ * Imprime el comprobante del último cobro; el resto de la pantalla se oculta al imprimir.
+ *
+ * @autor  manuelmv15
+ * @fecha  2026-12-25
+ * @módulo POS – RF-POS-002 (CC-35)
+ */
+function imprimirComprobante() {
+  window.print();
 }
 
 /**
@@ -276,6 +293,7 @@ onUnmounted(() => {
     <Toaster richColors position="top-center" />
 
     <EncabezadoOperacion
+      class="print:hidden"
       titulo="Pantalla de Cobro"
       subtitulo="Comedor Chayito · Caja"
       :icono="Receipt"
@@ -348,7 +366,7 @@ onUnmounted(() => {
       v-if="cajaBloqueada"
       id="aviso-estado-caja"
       role="alert"
-      class="flex flex-wrap items-center gap-3 px-4 py-3 border-b"
+      class="flex flex-wrap items-center gap-3 px-4 py-3 border-b print:hidden"
       :class="estadoCaja.estado === 'cerrada'
         ? 'bg-red-50 border-[#C62828]/30'
         : 'bg-amber-50 border-[#E0A800]/40'"
@@ -381,7 +399,7 @@ onUnmounted(() => {
     <main class="flex-1 flex flex-col md:flex-row gap-0 overflow-hidden">
 
       <!-- ── Columna izquierda: Lista de comandas listas ── -->
-      <aside class="w-full md:w-80 lg:w-96 border-b md:border-b-0 md:border-r border-[#E5E0DB] bg-white flex flex-col">
+      <aside class="w-full md:w-80 lg:w-96 border-b md:border-b-0 md:border-r border-[#E5E0DB] bg-white flex flex-col print:hidden">
         <div class="px-4 py-3 border-b border-[#E5E0DB] flex items-center justify-between">
           <div class="flex items-center gap-2">
             <Receipt :size="16" class="text-[#2B6CB0]" stroke-width="2" />
@@ -466,9 +484,44 @@ onUnmounted(() => {
       <!-- ── Columna derecha: Formulario de cobro ── -->
       <section class="flex-1 flex flex-col p-4 md:p-6 overflow-y-auto">
 
+        <!-- Comprobante del último cobro, sin salir de la pantalla -->
+        <div
+          v-if="ventaReciente"
+          id="panel-comprobante"
+          class="max-w-md w-full mx-auto space-y-4"
+        >
+          <div class="flex items-center justify-between gap-2 print:hidden">
+            <h2 class="whitespace-nowrap text-lg font-bold text-[#3D3D3D]">Cobro registrado</h2>
+            <div class="flex gap-2">
+              <button
+                type="button"
+                id="btn-imprimir-comprobante"
+                class="flex min-h-[44px] items-center gap-2 px-3
+                  rounded-xl border border-[#E5E0DB] bg-white
+                  text-sm font-semibold text-[#3D3D3D] hover:bg-zinc-50"
+                @click="imprimirComprobante"
+              >
+                <Printer :size="16" stroke-width="2.2" />
+                Imprimir
+              </button>
+              <button
+                type="button"
+                id="btn-siguiente-cobro"
+                class="min-h-[44px] px-3
+                  rounded-xl bg-[#F26A21] hover:bg-[#FF8C42]
+                  whitespace-nowrap text-sm font-bold text-white"
+                @click="ventaReciente = null"
+              >
+                Siguiente cobro
+              </button>
+            </div>
+          </div>
+          <ComprobanteVenta :venta="ventaReciente" />
+        </div>
+
         <!-- Sin comanda seleccionada -->
         <div
-          v-if="!comandaSeleccionada"
+          v-else-if="!comandaSeleccionada"
           class="flex-1 flex flex-col items-center justify-center text-center p-8"
         >
           <div class="flex h-20 w-20 items-center justify-center rounded-3xl bg-white border border-[#E5E0DB] shadow-xs mb-4">
