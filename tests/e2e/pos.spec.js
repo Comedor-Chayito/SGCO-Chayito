@@ -275,7 +275,7 @@ test.describe('POS - Cambios del catálogo con la pantalla abierta (US-ADM-03)',
   });
 });
 
-test.describe('POS - Agregar a orden abierta (comedor a la vista)', () => {
+test.describe('POS - Comedor a la vista: órdenes abiertas y mesas', () => {
   test.beforeEach(async ({ page }) => {
     // Sesión de mesero simulada: el guard del router exige token y rol para entrar al POS
     await page.addInitScript(() => {
@@ -337,5 +337,57 @@ test.describe('POS - Agregar a orden abierta (comedor a la vista)', () => {
 
     await page.locator('#numero-orden-destino').fill('abc');
     await expect(page.getByTestId('agregar-a-orden')).toBeDisabled();
+  });
+
+  test('asigna mesa a una orden abierta, aunque la mesa esté ocupada', async ({ page }) => {
+    let cuerpoEnviado = null;
+    await page.route('**/api/comandas/55/mesa', async (route) => {
+      cuerpoEnviado = route.request().postDataJSON();
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          status: 'ok',
+          message: 'Orden #55 asignada a la mesa 1.',
+          data: { id: 55, mesa_id: 1, mesa: { id: 1, numero: 1 } },
+        }),
+      });
+    });
+
+    await page.goto('/pos');
+    await page.locator('#numero-orden-destino').fill('55');
+    await page.getByTestId('asignar-mesa-orden').click();
+    await expect(page.getByText('Elige la mesa de la orden #55')).toBeVisible();
+    await expect(page.getByText('¿Dónde comerá el cliente?')).toBeHidden();
+
+    await page.getByRole('button', { name: 'Mesa 1, ocupada' }).click();
+
+    await expect(page.getByText('Orden #55 en la mesa 1')).toBeVisible();
+    await expect(page.getByText('Elige la mesa de la orden #55')).toBeHidden();
+    expect(cuerpoEnviado).toEqual({ mesa_id: 1 });
+  });
+
+  test('registra en el mostrador sin mesa y envía mesa_id nulo', async ({ page }) => {
+    let cuerpoEnviado = null;
+    await page.route('**/api/comandas', async (route) => {
+      cuerpoEnviado = route.request().postDataJSON();
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({ status: 'ok', message: '', data: { id: 77, subtotal: '0.75' } }),
+      });
+    });
+
+    await page.goto('/pos');
+    await page.getByTestId('continuar-sin-mesa').click();
+    await expect(page.getByText('En mesa · sin asignar')).toBeVisible();
+
+    await page.getByRole('tab', { name: 'A la carta' }).click();
+    await page.getByRole('tabpanel').getByRole('button', { name: /^Agregar / }).first().click();
+    await page.getByRole('button', { name: 'Registrar Orden' }).click();
+
+    await expect(page.getByText('Comanda #77 registrada')).toBeVisible();
+    expect(cuerpoEnviado.canal).toBe('mesa');
+    expect(cuerpoEnviado.mesa_id).toBeNull();
   });
 });

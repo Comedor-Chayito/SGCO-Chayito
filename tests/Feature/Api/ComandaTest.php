@@ -223,17 +223,17 @@ class ComandaTest extends TestCase
     }
 
     /**
-     * Valida que se rechaza si el canal es mesa pero no se envía mesa_id.
+     * Valida que en el mostrador se registra la cuenta de mesa sin mesa: el cliente se sienta después.
      *
-     * @autor  Equipo SGCO-Chayito
+     * @autor  manuelmv15
      *
-     * @fecha  2026-09-19
+     * @fecha  2026-12-25
      *
      * @módulo POS – RF-POS-001
      *
      * @return void
      */
-    public function test_comanda_rechaza_si_canal_mesa_no_especifica_mesa(): void
+    public function test_comanda_de_mesa_puede_registrarse_sin_mesa_en_el_mostrador(): void
     {
         $payload = [
             'canal' => 'mesa',
@@ -245,8 +245,35 @@ class ComandaTest extends TestCase
 
         $response = $this->postJson('/api/comandas', $payload);
 
-        $response->assertStatus(422)
-            ->assertJsonValidationErrors(['mesa_id']);
+        $response->assertStatus(201)
+            ->assertJsonPath('data.canal', 'mesa')
+            ->assertJsonPath('data.mesa_id', null);
+
+        $this->assertSame('libre', $this->mesa->fresh()->estado);
+    }
+
+    /**
+     * Valida que una mesa ocupada admite otra cuenta: cada cliente paga la suya.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo POS – RF-POS-001
+     *
+     * @return void
+     */
+    public function test_comanda_puede_registrarse_en_mesa_ocupada(): void
+    {
+        $this->mesa->update(['estado' => 'ocupada']);
+
+        $response = $this->postJson('/api/comandas', [
+            'canal' => 'mesa',
+            'mesa_id' => $this->mesa->id,
+            'items' => [['platillo_id' => $this->platilloA->id, 'cantidad' => 1]],
+        ]);
+
+        $response->assertStatus(201)->assertJsonPath('data.mesa_id', $this->mesa->id);
     }
 
     /**

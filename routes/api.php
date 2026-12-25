@@ -150,6 +150,9 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // Comedor a la vista: la bebida se pide ya en la mesa y se suma a la misma cuenta
         Route::post('/comandas/{comanda}/items', [ComandaController::class, 'agregarItems']);
+
+        // El cliente escoge en el mostrador y se sienta después: la mesa se asigna o cambia luego
+        Route::patch('/comandas/{comanda}/mesa', [ComandaController::class, 'asignarMesa']);
     });
 
     Route::get('/comandas', [ComandaController::class, 'index'])

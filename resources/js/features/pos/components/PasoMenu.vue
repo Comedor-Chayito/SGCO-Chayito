@@ -32,7 +32,7 @@ const tituloCanal = computed(() => {
   if (carrito.comandaDestinoId) return `Agregar a orden #${carrito.comandaDestinoId}`;
   if (carrito.canal === 'mesa') {
     const mesa = props.mesas.find(m => m.id === carrito.mesaId);
-    return mesa ? `Mesa ${mesa.numero}` : 'Mesa';
+    return mesa ? `Mesa ${mesa.numero}` : 'En mesa · sin asignar';
   }
   if (carrito.canal === 'para_llevar') return 'Para Llevar';
   return 'WhatsApp';

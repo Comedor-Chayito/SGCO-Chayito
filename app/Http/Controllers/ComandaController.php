@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\ActualizarEstadoComandaRequest;
 use App\Http\Requests\AgregarItemsComandaRequest;
+use App\Http\Requests\AsignarMesaComandaRequest;
 use App\Http\Requests\ListarComandasRequest;
 use App\Http\Requests\RegistrarComandaRequest;
 use App\Models\Comanda;
@@ -142,6 +143,30 @@ class ComandaController extends Controller
         return response()->json([
             'status' => 'ok',
             'message' => "Ítems agregados a la orden #{$comanda->id}.",
+            'data' => $comanda,
+        ]);
+    }
+
+    /**
+     * Asigna o cambia la mesa de una cuenta abierta.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo POS – RF-POS-001
+     *
+     * @param  AsignarMesaComandaRequest  $request  Mesa validada.
+     * @param  Comanda  $comanda  Cuenta abierta a la que se asigna.
+     * @return JsonResponse La comanda con su mesa actualizada.
+     */
+    public function asignarMesa(AsignarMesaComandaRequest $request, Comanda $comanda): JsonResponse
+    {
+        $comanda = $this->comandaService->asignarMesa($comanda, (int) $request->validated()['mesa_id']);
+
+        return response()->json([
+            'status' => 'ok',
+            'message' => "Orden #{$comanda->id} asignada a la mesa {$comanda->mesa->numero}.",
             'data' => $comanda,
         ]);
     }

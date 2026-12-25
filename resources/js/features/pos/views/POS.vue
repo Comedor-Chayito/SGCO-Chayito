@@ -73,6 +73,24 @@ async function sincronizarMenu() {
 }
 
 /**
+ * Vuelve a pedir las mesas para mostrar cuáles quedaron ocupadas o libres.
+ * Si falla, se conserva la lista anterior: el servidor valida igual la mesa elegida.
+ *
+ * @autor  manuelmv15
+ * @fecha  2026-12-25
+ * @módulo POS – RF-POS-001
+ *
+ * @returns {Promise<void>}
+ */
+async function recargarMesas() {
+  try {
+    mesas.value = await obtenerMesas();
+  } catch {
+    // Se mantiene la lista vigente
+  }
+}
+
+/**
  * Vuelve a sincronizar el menú cuando la pestaña del POS se hace visible otra vez.
  *
  * @autor  alexis
@@ -162,6 +180,7 @@ async function confirmarComanda() {
       });
     } else if (comanda) {
       sheetAbierto.value = false; // Cierra el sheet si estaba abierto en móvil
+      recargarMesas();
       toast.success(`Comanda #${comanda.id} registrada`, {
         description: 'La orden ya está en la cola de cocina.',
         duration: 4000,
@@ -218,9 +237,10 @@ function agregarPlatoAlTicket() {
     <template v-else>
       
       <!-- ── PASO 1: Configuración (Canal/Mesa) ── -->
-      <PasoConfiguracion 
-        v-if="carrito.pasoActual === 1" 
-        :mesas="mesas" 
+      <PasoConfiguracion
+        v-if="carrito.pasoActual === 1"
+        :mesas="mesas"
+        @mesas-actualizadas="recargarMesas"
       />
 
       <!-- ── PASO 2: Menú y Carrito ── -->

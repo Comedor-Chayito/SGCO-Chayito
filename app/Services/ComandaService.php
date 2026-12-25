@@ -144,6 +144,77 @@ class ComandaService
     }
 
     /**
+     * Asigna o cambia la mesa de una cuenta abierta: el cliente escoge en el mostrador y se
+     * sienta después. Ocupa la mesa nueva y libera la anterior si ya no le quedan cuentas.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo POS – RF-POS-001
+     *
+     * @param  Comanda  $comanda  Cuenta a la que se asigna la mesa.
+     * @param  int  $mesaId  Mesa activa elegida; puede estar ocupada por otras cuentas.
+     * @return Comanda La comanda con su mesa y detalles cargados.
+     *
+     * @throws ValidationException Si la caja está cerrada, la cuenta no está abierta o no es de mesa.
+     * @throws \Throwable Si falla la transacción de base de datos.
+     */
+    public function asignarMesa(Comanda $comanda, int $mesaId): Comanda
+    {
+        $this->estadoCajaService->asegurarNoCerrada();
+
+        return DB::transaction(function () use ($comanda, $mesaId) {
+            $comanda = Comanda::query()->lockForUpdate()->findOrFail($comanda->id);
+
+            if (! in_array($comanda->estado, Comanda::ESTADOS_ABIERTOS, true)) {
+                throw ValidationException::withMessages([
+                    'comanda' => "La orden #{$comanda->id} ya fue cobrada o cancelada.",
+                ]);
+            }
+
+            if ($comanda->canal !== 'mesa') {
+                throw ValidationException::withMessages([
+                    'comanda' => "La orden #{$comanda->id} es para llevar o por WhatsApp; no lleva mesa.",
+                ]);
+            }
+
+            $mesaAnteriorId = $comanda->mesa_id;
+            $comanda->update(['mesa_id' => $mesaId]);
+            Mesa::whereKey($mesaId)->update(['estado' => 'ocupada']);
+
+            if ($mesaAnteriorId !== null && $mesaAnteriorId !== $mesaId) {
+                $this->liberarMesaSinCuentasAbiertas($mesaAnteriorId);
+            }
+
+            return $comanda->load('detalles.platillo', 'mesa');
+        });
+    }
+
+    /**
+     * Deja la mesa en "libre" si ya no tiene cuentas abiertas; se usa al mover una cuenta de mesa.
+     *
+     * @autor  manuelmv15
+     *
+     * @fecha  2026-12-25
+     *
+     * @módulo POS – RF-POS-001
+     *
+     * @param  int  $mesaId  Mesa que la cuenta acaba de dejar.
+     * @return void
+     */
+    private function liberarMesaSinCuentasAbiertas(int $mesaId): void
+    {
+        $quedanCuentas = Comanda::where('mesa_id', $mesaId)
+            ->whereIn('estado', Comanda::ESTADOS_ABIERTOS)
+            ->exists();
+
+        if (! $quedanCuentas) {
+            Mesa::whereKey($mesaId)->update(['estado' => 'libre']);
+        }
+    }
+
+    /**
      * Retorna todos los platillos marcados como disponibles en el menú del día.
      *
      * @autor  Jeferson De La Cruz

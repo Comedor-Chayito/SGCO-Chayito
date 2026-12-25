@@ -150,7 +150,7 @@ const {
 function infoCanal(comanda) {
   switch (comanda.canal) {
     case 'mesa':
-      return { etiqueta: comanda.mesa ? `Mesa ${comanda.mesa.numero}` : 'Mesa', icono: Store };
+      return { etiqueta: comanda.mesa ? `Mesa ${comanda.mesa.numero}` : 'Mesa sin asignar', icono: Store };
     case 'para_llevar':
       return { etiqueta: 'Para llevar', icono: ShoppingBag };
     case 'whatsapp':

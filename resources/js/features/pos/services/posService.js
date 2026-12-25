@@ -75,6 +75,22 @@ export async function agregarItemsComanda(idComanda, items) {
 }
 
 /**
+ * Asigna o cambia la mesa de una orden abierta (el cliente se sentó después de pedir).
+ *
+ * @autor  manuelmv15
+ * @fecha  2026-12-25
+ * @módulo POS – RF-POS-001
+ *
+ * @param   {number} idComanda Número de la orden abierta.
+ * @param   {number} idMesa    Mesa elegida; puede estar ocupada por otras cuentas.
+ * @returns {Promise<Object>} Comanda con su mesa actualizada.
+ */
+export async function asignarMesaComanda(idComanda, idMesa) {
+  const respuesta = await api.patch(`/comandas/${idComanda}/mesa`, { mesa_id: idMesa });
+  return respuesta.data.data;
+}
+
+/**
  * Obtiene la cola de comandas activas para la cocina en orden de llegada (FIFO).
  *
  * @autor  Equipo SGCO-Chayito

@@ -41,9 +41,9 @@ class RegistrarComandaRequest extends FormRequest
     {
         return [
             'canal' => ['required', 'in:mesa,para_llevar,whatsapp'],
+            // Comedor a la vista: se registra en el mostrador y la mesa puede asignarse después
             'mesa_id' => [
                 'nullable',
-                'required_if:canal,mesa',
                 Rule::exists('mesas', 'id')->where('activa', true),
             ],
             'observaciones' => ['nullable', 'string', 'max:500'],
@@ -81,7 +81,6 @@ class RegistrarComandaRequest extends FormRequest
         return [
             'canal.required' => 'El canal de venta es obligatorio.',
             'canal.in' => 'El canal debe ser: mesa, para_llevar o whatsapp.',
-            'mesa_id.required_if' => 'Debe seleccionar una mesa cuando el canal es "Mesa".',
             'mesa_id.exists' => 'La mesa seleccionada no existe o está desactivada.',
             'items.required' => 'La comanda debe contener al menos un platillo.',
             'items.min' => 'La comanda debe contener al menos un platillo.',
